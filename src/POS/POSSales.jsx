@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { appChannel, appPrice } from "../utils/appPrice";
+import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
 import { LoyaltyBox, EMPTY_LOYALTY, loyaltyRedemption, loyaltyRequest } from "../component/BillExtras";
 import EBillPayButton from "../component/EBillPayButton";
 import { tileColor } from "../utils/tileColors";
@@ -208,6 +209,7 @@ export default function POSSales() {
                 dayProductionItemId: item.dayProductionItemId,
                 name: item.productName,
                 code: item.productCode,
+                barcode: item.barcode || null,
                 price: item.unitPrice,
                 uberPrice: item.uberPrice,     // empty = the normal price
                 pickmePrice: item.pickmePrice,
@@ -495,7 +497,8 @@ export default function POSSales() {
             // Regular product search
             const filtered = products.filter(product =>
                 (product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    product.code.toLowerCase().includes(searchQuery.toLowerCase())) &&
+                    product.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    (product.barcode || '').includes(searchQuery.trim())) &&
                 product.stock > 0
             );
             setSearchResults(filtered);
@@ -572,6 +575,17 @@ export default function POSSales() {
         setHighlightedItemId(product.id);
         setTimeout(() => setHighlightedItemId(null), 1000);
     };
+
+    // Barcode scan (client 29 Nov): one scan = one more of that item in the cart
+    const addByBarcode = (code) => {
+        const product = findByBarcode(products, code);
+        if (!product) {
+            toast.error(`No item with barcode ${code} at this outlet.`);
+            return;
+        }
+        addToCart(product);
+    };
+    useBarcodeScanner(addByBarcode, !showPayment && !showQtyModal);
 
     // Update cart item quantity
     const updateQuantity = (id, newQuantity) => {
@@ -1295,7 +1309,7 @@ export default function POSSales() {
                                     <input
                                         ref={searchInputRef}
                                         type="text"
-                                        placeholder="Search by name, code, or category number..."
+                                        placeholder="Search or scan: name, code, barcode, category number..."
                                         value={searchQuery}
                                         onChange={(e) => {
                                             setSearchQuery(e.target.value);
@@ -1312,6 +1326,13 @@ export default function POSSales() {
                                                 setHighlightedSearchIndex(prev => Math.max(prev - 1, 0));
                                             } else if (e.key === 'Enter') {
                                                 e.preventDefault();
+                                                const scanned = findByBarcode(products, searchQuery);
+                                                if (scanned) {
+                                                    addToCart(scanned);
+                                                    setSearchQuery('');
+                                                    setSearchResults([]);
+                                                    return;
+                                                }
                                                 const results = searchResults.length > 0 ? searchResults : fastMovingProducts;
                                                 if (highlightedSearchIndex >= 0 && results[highlightedSearchIndex]) {
                                                     openQtyModal(results[highlightedSearchIndex]);

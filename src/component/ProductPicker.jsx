@@ -3,7 +3,7 @@ import { Search, X } from "lucide-react";
 import { filterProducts } from "../utils/productSearch";
 
 // Type part of a product name or code, then tap it. Replaces typing the ID, name and code by hand.
-export default function ProductPicker({ products, selected, onPick, disabled, placeholder = "Search product by name or code" }) {
+export default function ProductPicker({ products, selected, onPick, disabled, placeholder = "Search product by name or code, or scan its barcode" }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const matches = filterProducts(products, query);

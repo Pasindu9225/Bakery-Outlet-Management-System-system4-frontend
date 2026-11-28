@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { onEnterClick } from "../utils/a11y";
+import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
 import ButtonHint from "../component/ButtonHint.jsx";
 import {
     RotateCcw,
@@ -103,6 +104,7 @@ export default function POSReturns() {
                     dayProductionItemId: item.dayProductionItemId,
                     name: item.productName,
                     code: item.productCode,
+                    barcode: item.barcode || null,
                     price: item.unitPrice,
                     stock: item.currentQty
                 }));
@@ -377,6 +379,19 @@ export default function POSReturns() {
             setExchangeItems([...exchangeItems, { ...product, quantity: 1 }]);
         }
     };
+
+    // Barcode scan (client 29 Nov): +1 returned on a without-bill return, +1 given on an exchange
+    const addByBarcode = (code) => {
+        const product = findByBarcode(exchangeProducts, code);
+        if (!product) return toast.error(`No item with barcode ${code} at this outlet.`);
+        if (currentStep === 2 && foundTransaction?.manual) {
+            setSelectedItems(prev => prev.map(item => item.productId === product.id
+                ? { ...item, returnQuantity: item.returnQuantity + 1 } : item));
+        } else if (currentStep === 4 && refundType === 'exchange') {
+            addExchangeItem(product);
+        }
+    };
+    useBarcodeScanner(addByBarcode, (currentStep === 2 && !!foundTransaction?.manual) || (currentStep === 4 && refundType === 'exchange'));
 
     // Remove exchange item
     const removeExchangeItem = (itemId) => {

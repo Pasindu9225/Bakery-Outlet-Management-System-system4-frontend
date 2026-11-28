@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { filterProducts } from "../utils/productSearch";
+import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
 
 import POSNavBar from "../component/POSNavBar.jsx";
 import POSSidebar from "../component/POSSidebar.jsx";
@@ -223,6 +224,25 @@ export default function POSGoodsEntry() {
     fetchPendingTransfers();
     fetchProductList();
   }, []);
+
+  // Manual entry: choose a product (from the list, or by its barcode - client 29 Nov)
+  const pickProduct = (p) => {
+    setManualEntry((prev) => ({
+      ...prev,
+      productId: p.id,
+      productName: p.productName || p.name || "",
+      productCode: p.productCode || `PRD-${p.id}`,
+      unit: p.unitOfMeasure || p.unit || "pieces",
+    }));
+    setProductQuery(`${p.productName || p.name} (${p.productCode || `ID:${p.id}`})`);
+    setShowSuggest(false);
+  };
+  const pickByBarcode = (code) => {
+    const p = findByBarcode(productList, code);
+    if (!p) return toast.error(`No product with barcode ${code}.`);
+    pickProduct(p);
+  };
+  useBarcodeScanner(pickByBarcode, activeTab === "manual" && !isConfirmed);
 
   // Manual entry form state
   const [manualEntry, setManualEntry] = useState({
@@ -858,8 +878,12 @@ export default function POSGoodsEntry() {
                       <input
                         type="text"
                         value={productQuery}
-                        placeholder="Type a product name or code..."
+                        placeholder="Type a product name or code, or scan its barcode..."
                         disabled={isConfirmed}
+                        onKeyDown={(e) => {
+                          const scanned = e.key === "Enter" && findByBarcode(productList, productQuery);
+                          if (scanned) { e.preventDefault(); pickProduct(scanned); }
+                        }}
                         onFocus={() => setShowSuggest(true)}
                         onBlur={() => setTimeout(() => setShowSuggest(false), 150)}
                         onChange={(e) => {
@@ -876,17 +900,7 @@ export default function POSGoodsEntry() {
                               <button
                                 type="button"
                                 onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => {
-                                  setManualEntry((prev) => ({
-                                    ...prev,
-                                    productId: p.id,
-                                    productName: p.productName || p.name || "",
-                                    productCode: p.productCode || `PRD-${p.id}`,
-                                    unit: p.unitOfMeasure || p.unit || "pieces",
-                                  }));
-                                  setProductQuery(`${p.productName || p.name} (${p.productCode || `ID:${p.id}`})`);
-                                  setShowSuggest(false);
-                                }}
+                                onClick={() => pickProduct(p)}
                                 className="w-full text-left px-3 py-2 text-[14px] text-fg hover:bg-subtle"
                               >
                                 {p.productName || p.name} <span className="text-fg-muted">({p.productCode || `ID:${p.id}`})</span>

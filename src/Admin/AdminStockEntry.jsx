@@ -13,6 +13,7 @@ import {
   Layers,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
 import AdminNavBar from "../component/AdminNavBar";
 import AdminSidebar from "../component/AdminSidebar";
 import Loader from "../component/Loader";
@@ -103,6 +104,13 @@ export default function AdminStockEntry() {
       setForm((prev) => ({ ...prev, productId: "", productName: "", productCode: "" }));
     }
   };
+
+  // Barcode scan (client 29 Nov): picks that product
+  useBarcodeScanner((code) => {
+    const p = findByBarcode(products, code);
+    if (!p) return toast.error(`No product with barcode ${code}.`);
+    handleProductSelect(p.id);
+  });
 
   const handleFormChange = (field, value) => {
     setForm((prev) => ({

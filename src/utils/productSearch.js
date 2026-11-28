@@ -7,7 +7,7 @@ export const soundsLike = (text, query) => {
 };
 
 // Products matching typed text (name or code, any case, or the name spelled differently); active only;
-// ones that start with the text first, spelling matches last.
+// a scanned barcode first, then ones that start with the text, spelling matches last.
 export const filterProducts = (products, query, limit = 8) => {
   const q = (query || "").trim().toLowerCase();
   const active = (products || []).filter((p) => p.isActive !== false);
@@ -16,7 +16,9 @@ export const filterProducts = (products, query, limit = 8) => {
   for (const p of active) {
     const name = (p.productName || "").toLowerCase();
     const code = (p.productCode || "").toLowerCase();
-    if (name.includes(q) || code.includes(q)) {
+    if (p.barcode && p.barcode.toLowerCase() === q) {
+      scored.push({ p, rank: -1 });
+    } else if (name.includes(q) || code.includes(q)) {
       scored.push({ p, rank: name.startsWith(q) || code.startsWith(q) ? 0 : 1 });
     } else if (soundsLike(name, q)) {
       scored.push({ p, rank: 2 });

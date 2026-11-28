@@ -86,6 +86,7 @@ export default function AdminManageProducts() {
                     const formattedProducts = data.map(item => ({
                         id: item.id,
                         code: item.productCode,
+                        barcode: item.barcode || '',
                         GBmargin: item.gbMargin || 0,
                         name: item.productName,
                         productionStage: item.productionStageName,
@@ -184,6 +185,7 @@ export default function AdminManageProducts() {
 
     const [formData, setFormData] = useState({
         code: '',
+        barcode: '',
         GBmargin: '',
         name: '',
         category: '',
@@ -512,6 +514,7 @@ export default function AdminManageProducts() {
                     const payload = {
                         productName: formData.name,
                         productCode: formData.code,
+                        barcode: (formData.barcode || '').trim(),     // "" = no barcode
                         description: formData.description,
                         category: formData.category,
                         brand: formData.brand,
@@ -549,6 +552,7 @@ export default function AdminManageProducts() {
                                 ? {
                                     ...product,
                                     code: updatedProduct.productCode,
+                                    barcode: updatedProduct.barcode || '',
                                     name: updatedProduct.productName,
                                     productionStage: updatedProduct.productionStageName,
                                     category: updatedProduct.categoryName,
@@ -591,6 +595,7 @@ export default function AdminManageProducts() {
                     const payload = {
                         productName: formData.name,
                         productCode: formData.code,
+                        barcode: (formData.barcode || '').trim(),     // "" = no barcode
                         description: formData.description,
                         category: formData.category,
                         brand: formData.brand,
@@ -626,6 +631,7 @@ export default function AdminManageProducts() {
                         const newProduct = {
                             id: savedProduct.id,
                             code: savedProduct.productCode,
+                            barcode: savedProduct.barcode || '',
                             GBmargin: savedProduct.gbMargin || 0,
                             name: savedProduct.productName,
                             category: savedProduct.categoryName,
@@ -696,6 +702,7 @@ export default function AdminManageProducts() {
         setEditingProductId(product.id);
         setFormData({
             code: product.code,
+            barcode: product.barcode || '',
             GBmargin: product.GBmargin.toString(),
             name: product.name,
             category: product.category,
@@ -728,6 +735,7 @@ export default function AdminManageProducts() {
     const resetForm = () => {
         setFormData({
             code: '',
+            barcode: '',
             GBmargin: '',
             name: '',
             category: '',
@@ -804,6 +812,7 @@ export default function AdminManageProducts() {
             filtered = filtered.filter(product =>
                 (product.name || '').toLowerCase().includes(lowSearch) ||
                 (product.code || '').toLowerCase().includes(lowSearch) ||
+                (product.barcode || '').includes(searchTerm.trim()) ||
                 (product.category || '').toLowerCase().includes(lowSearch) ||
                 (product.productionCenter || '').toLowerCase().includes(lowSearch)
             );
@@ -889,6 +898,7 @@ export default function AdminManageProducts() {
     const handleExportExcel = () => {
         const rows = filteredProducts.map(p => ({
             "Product Code": p.code,
+            "Barcode": p.barcode || "",
             "Product Name": p.name,
             "Production Stage": p.productionStage,
             "Category": p.category,
@@ -1696,6 +1706,25 @@ export default function AdminManageProducts() {
                                             <option value="Pack">Pack</option>
                                             <option value="Pieces">Pieces</option>
                                         </select>
+                                    </div>
+
+                                    {/* Barcode (client 29 Nov): scan the item into the box; one per product; empty = none */}
+                                    <div>
+                                        <label className="block text-[14px] font-[500] text-fg mb-1">
+                                            Barcode
+                                        </label>
+                                        <input
+                                            type="text"
+                                            name="barcode"
+                                            value={formData.barcode}
+                                            onChange={handleChange}
+                                            onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                                            placeholder="Click here and scan the item"
+                                            maxLength={64}
+                                            autoComplete="off"
+                                            className="w-full px-4 py-2.5 border border-line rounded-md text-[14px] focus:outline-none focus:ring-2 focus:ring-brand-fg"
+                                        />
+                                        <p className="text-[12px] text-fg-secondary mt-1">Optional. The scanner presses Enter after the number; that does not save the form.</p>
                                     </div>
 
                                     {/* Uber Price (owner 12 Nov): empty = the normal selling price */}

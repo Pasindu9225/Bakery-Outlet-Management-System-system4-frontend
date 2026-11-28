@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { appChannel, appPrice } from "../utils/appPrice";
+import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
 import { tileColor } from "../utils/tileColors";
 import { DirectDiscountBox, LoyaltyBox, EMPTY_DIRECT, EMPTY_LOYALTY, directAmount, loyaltyRedemption, loyaltyRequest } from "../component/BillExtras";
 import EBillPayButton from "../component/EBillPayButton";
@@ -172,6 +173,7 @@ export default function POSTableBilling() {
                  dayProductionItemId: item.dayProductionItemId,
                  name: item.productName,
                  code: item.productCode,
+                 barcode: item.barcode || null,
                  price: item.unitPrice,
                  uberPrice: item.uberPrice,     // empty = the normal price
                  pickmePrice: item.pickmePrice,
@@ -391,7 +393,8 @@ export default function POSTableBilling() {
         }
 
         const matchesSearch = product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (product.code && product.code.toLowerCase().includes(searchTerm.toLowerCase()));
+            (product.code && product.code.toLowerCase().includes(searchTerm.toLowerCase())) ||
+            (product.barcode && product.barcode.includes(trimmedSearch));
         const matchesCategory = categoryFilter === '' || categoryFilter === 'All' || product.category === categoryFilter;
         return matchesSearch && matchesCategory && product.available;
     });
@@ -436,6 +439,14 @@ export default function POSTableBilling() {
         setHighlightedCartId(product.id);
         setTimeout(() => setHighlightedCartId(null), 1000);
     };
+
+    // Barcode scan (client 29 Nov): one scan = one more of that item in the cart
+    const addByBarcode = (code) => {
+        const product = findByBarcode(products, code);
+        if (!product) return toast.error(`No item with barcode ${code} at this outlet.`);
+        addToCart(product);
+    };
+    useBarcodeScanner(addByBarcode, !showBillModal && !showNewTableModal);
 
     // a product tile's "Enter quantity..." box (product id being typed for, and the amount)
     const [qtyEntry, setQtyEntry] = useState({ id: null, value: '' });
@@ -1125,9 +1136,13 @@ export default function POSTableBilling() {
                                                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-fg-secondary" size={18} />
                                                     <input
                                                         type="text"
-                                                        placeholder="Search products by name or code..."
+                                                    placeholder="Search or scan: name, code, barcode..."
                                                         value={searchTerm}
                                                         onChange={(e) => setSearchTerm(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        const scanned = e.key === 'Enter' && findByBarcode(products, searchTerm);
+                                                        if (scanned) { e.preventDefault(); addToCart(scanned); setSearchTerm(''); }
+                                                    }}
                                                         className="w-full pl-10 pr-4 py-2 border border-line rounded-lg text-[14px] focus:border-brand-fg focus:outline-none focus:ring-2 focus:ring-brand-fg/10"
                                                     />
                                                 </div>

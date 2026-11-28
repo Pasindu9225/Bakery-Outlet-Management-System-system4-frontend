@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import WaiterBillingPopup from "./WaiterBillingPopup";
 import { appChannel, appPrice } from "../utils/appPrice";
+import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
 import { DirectDiscountBox, LoyaltyBox, EMPTY_DIRECT, EMPTY_LOYALTY, directAmount, loyaltyRedemption, loyaltyRequest } from "../component/BillExtras";
 import EBillPayButton from "../component/EBillPayButton";
 import { sendEBill } from "../utils/eBill";
@@ -159,6 +160,7 @@ export default function POSWaiterBilling() {
                  dayProductionItemId: item.dayProductionItemId,
                  name: item.productName,
                  code: item.productCode,
+                 barcode: item.barcode || null,
                  price: item.unitPrice,
                  uberPrice: item.uberPrice,     // empty = the normal price
                  pickmePrice: item.pickmePrice,
@@ -366,7 +368,8 @@ export default function POSWaiterBilling() {
         }
 
         const matchesSearch = product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (product.code && product.code.toLowerCase().includes(searchTerm.toLowerCase()));
+            (product.code && product.code.toLowerCase().includes(searchTerm.toLowerCase())) ||
+            (product.barcode && product.barcode.includes(trimmedSearch));
         const matchesCategory = categoryFilter === '' || categoryFilter === 'All' || product.category === categoryFilter;
         return matchesSearch && matchesCategory && product.available;
     });
@@ -392,6 +395,14 @@ export default function POSWaiterBilling() {
         setHighlightedItemId(product.id);
         setTimeout(() => setHighlightedItemId(null), 1000);
     };
+
+    // Barcode scan (client 29 Nov): one scan = one more of that item on the order
+    const addByBarcode = (code) => {
+        const product = findByBarcode(products, code);
+        if (!product) return toast.error(`No item with barcode ${code} at this outlet.`);
+        addToOrder(product);
+    };
+    useBarcodeScanner(addByBarcode, !showBillModal && !showNewTableModal && !showWaiterPopup && !showKOTModal);
 
     // Update order item quantity
     const updateOrderQuantity = async (itemId, newQuantity) => {
@@ -914,9 +925,13 @@ export default function POSWaiterBilling() {
                                                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-fg-secondary" size={18} />
                                                     <input
                                                         type="text"
-                                                        placeholder="Search products by name or code..."
+                                                        placeholder="Search or scan: name, code, barcode..."
                                                         value={searchTerm}
                                                         onChange={(e) => setSearchTerm(e.target.value)}
+                                                        onKeyDown={(e) => {
+                                                            const scanned = e.key === 'Enter' && findByBarcode(products, searchTerm);
+                                                            if (scanned) { e.preventDefault(); addToOrder(scanned); setSearchTerm(''); }
+                                                        }}
                                                         className="w-full pl-10 pr-4 py-2 border border-line rounded-lg text-[14px] focus:border-brand-fg focus:outline-none focus:ring-2 focus:ring-brand-fg/10"
                                                     />
                                                 </div>

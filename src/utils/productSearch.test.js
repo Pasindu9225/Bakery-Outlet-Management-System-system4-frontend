@@ -32,3 +32,11 @@ test("finds names spelled differently (Sini Sumbal = Seeni Sambol), but not from
   expect(filterProducts(S, "fesh").map((p) => p.id)).toEqual([1]);
   expect(filterProducts(S, "sin")).toEqual([]);
 });
+
+test("a scanned barcode puts that product first", () => {
+  const list = [
+    { id: 1, productName: "Bun 4796000123456 pack", productCode: "B1" },
+    { id: 2, productName: "Coca-Cola 400ml", productCode: "D7", barcode: "4796000123456" },
+  ];
+  expect(filterProducts(list, "4796000123456")[0].id).toBe(2);
+});
