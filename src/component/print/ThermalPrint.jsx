@@ -283,14 +283,15 @@ const lineItems = (items = []) => items.map((item) => ({
   amount: (item.unitPrice ?? item.price ?? 0) * (item.qty ?? item.quantity ?? 0),
 }));
 
-/** Totals block of a POS bill (as the old bill): Sub Total, discount / tax when there are any, Total, then Cash and Change. */
-export function posTotals({ subTotal = 0, discount = 0, finalTotal = 0, cashGiven = 0, change = 0 }) {
+/** Totals block of a POS bill (as the old bill): Sub Total, discount / service charge / tax when there are any, Total, then Cash and Change. */
+export function posTotals({ subTotal = 0, discount = 0, finalTotal = 0, cashGiven = 0, change = 0, serviceCharge = 0, serviceChargePercent = 0 }) {
   const cash = cashGiven > 0 ? [{ label: "Cash", value: cashGiven }, { label: "Change", value: change || 0 }] : [];
   const taxed = subTotal - (discount || 0);
-  const tax = finalTotal - taxed;
+  const tax = finalTotal - taxed - (serviceCharge || 0);
   return [
     { label: "Sub Total", value: subTotal },
     ...(discount > 0 ? [{ label: "Discount", value: `-${amt(discount)}` }] : []),
+    ...(serviceCharge > 0 ? [{ label: serviceChargePercent > 0 ? `Service charge (${serviceChargePercent}%)` : "Service charge", value: serviceCharge }] : []),
     ...(tax > 0.005 ? [{ label: `Tax (${taxed > 0 ? Math.round((tax / taxed) * 100) : 0}%)`, value: tax }] : []),
     { label: "Total", value: finalTotal, big: true },
     ...cash,

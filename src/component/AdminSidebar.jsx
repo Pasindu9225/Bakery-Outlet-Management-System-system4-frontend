@@ -16,6 +16,7 @@ import {
   Store,
   Tag,
   Percent,
+  HandCoins,
   ShieldCheck,
   CreditCard,
   Trash2,
@@ -115,6 +116,12 @@ export default function AdminSidebar({ sidebarOpen }) {
       name: "Discount Rules",
       icon: Percent,
       path: "/adminDiscountRules",
+      color: "text-plum",
+    },
+    {
+      name: "Service Charge",
+      icon: HandCoins,
+      path: "/adminServiceCharge",
       color: "text-plum",
     },
     {
