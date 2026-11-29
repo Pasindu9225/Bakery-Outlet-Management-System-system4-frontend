@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect } from "react";
 import WaiterBillingPopup from "./WaiterBillingPopup";
 import { appChannel, appPrice } from "../utils/appPrice";
 import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
+import { addonPayload, addonsPerItem, addonLabel } from "../utils/addons";
+import AddonPicker from "../component/AddonPicker";
 import { DirectDiscountBox, LoyaltyBox, EMPTY_DIRECT, EMPTY_LOYALTY, directAmount, loyaltyRedemption, loyaltyRequest } from "../component/BillExtras";
 import EBillPayButton from "../component/EBillPayButton";
 import { sendEBill } from "../utils/eBill";
@@ -120,7 +122,8 @@ export default function POSWaiterBilling() {
                 productId: item.id,
                 qty: item.qty,
                 unitPrice: item.unitPrice,
-                instructions: item.instructions || null
+                instructions: item.instructions || null,
+                addons: addonPayload(item.addons)   // the server checks and prices them
             };
             await axios.post(`/api/pos/v1/waiter-billing/add-item`, requestBody);
             toast.success(`Item ${item.name} added to waiter successfully!`);
@@ -169,7 +172,8 @@ export default function POSWaiterBilling() {
                  fastMoving: item.isFastMoving,
                  description: "",
                  currentQty: item.currentQty,
-                 isKotEnabled: item.isKotEnabled
+                 isKotEnabled: item.isKotEnabled,
+                 addons: item.addons || []   // add-ons this product takes (client 29 Nov)
              }));
              setProducts(mappedData);
              // Dynamically build categories from backend data
@@ -332,7 +336,8 @@ export default function POSWaiterBilling() {
                 id: item.id,
                 productId: item.productId,
                 dayProductionItemId: item.dayProductionItemId,
-                name: item.productName,
+                name: item.productName + addonLabel(item.addons),
+                addons: item.addons || [],
                 code: item.productCode || "",
                 qty: item.qty,
                 unitPrice: item.unitPrice,
@@ -375,7 +380,15 @@ export default function POSWaiterBilling() {
     });
 
     // Add item to current order
-    const addToOrder = (product, quantity = 1, instructions = '') => {
+    // Add-ons (client 29 Nov): a product that takes add-ons asks for them first
+    const [addonFor, setAddonFor] = useState(null);   // { product, qty }
+    const pickAndAdd = (product, quantity = 1) => {
+        if (!selectedWaiter) { toast.error('Please select a table first'); return; }
+        if (product.addons && product.addons.length > 0) { setAddonFor({ product, qty: quantity }); return; }
+        addToOrder(product, quantity);
+    };
+
+    const addToOrder = (product, quantity = 1, instructions = '', addons = []) => {
         if (!selectedWaiter) {
             toast.error('Please select a table first');
             return;
@@ -386,7 +399,8 @@ export default function POSWaiterBilling() {
             ...product,
             qty: quantity,
             unitPrice: product.price, // Map price to unitPrice for handleOrderItemOrder
-            instructions: instructions
+            instructions: instructions,
+            addons: addons
         };
         
         handleOrderItemOrder(itemToOrder);
@@ -400,7 +414,7 @@ export default function POSWaiterBilling() {
     const addByBarcode = (code) => {
         const product = findByBarcode(products, code);
         if (!product) return toast.error(`No item with barcode ${code} at this outlet.`);
-        addToOrder(product);
+        pickAndAdd(product);
     };
     useBarcodeScanner(addByBarcode, !showBillModal && !showNewTableModal && !showWaiterPopup && !showKOTModal);
 
@@ -449,7 +463,9 @@ export default function POSWaiterBilling() {
     const billChannel = appChannel(paymentMethod);
     const pricedOrder = currentOrder.map(item => {
         const p = billChannel ? appPrice(products.find(x => x.id === item.productId), billChannel, null) : null;
-        return p == null ? item : { ...item, unitPrice: p, total: p * item.qty };
+        if (p == null) return item;
+        const each = p + addonsPerItem(item.addons);   // add-ons cost the same on an app order
+        return { ...item, unitPrice: each, total: each * item.qty };
     });
     // partial bill (owner 12 Nov): the items left unticked stay on the waiter's open order
     const billed = pricedOrder.filter(item => !skipIds.includes(item.id));
@@ -930,7 +946,7 @@ export default function POSWaiterBilling() {
                                                         onChange={(e) => setSearchTerm(e.target.value)}
                                                         onKeyDown={(e) => {
                                                             const scanned = e.key === 'Enter' && findByBarcode(products, searchTerm);
-                                                            if (scanned) { e.preventDefault(); addToOrder(scanned); setSearchTerm(''); }
+                                                            if (scanned) { e.preventDefault(); pickAndAdd(scanned); setSearchTerm(''); }
                                                         }}
                                                         className="w-full pl-10 pr-4 py-2 border border-line rounded-lg text-[14px] focus:border-brand-fg focus:outline-none focus:ring-2 focus:ring-brand-fg/10"
                                                     />
@@ -962,7 +978,7 @@ export default function POSWaiterBilling() {
                                                                 <p className="text-[14px] font-[600] text-brand-fg">{product.price > 0 ? `Rs. ${product.price}` : `U/P Rs. ${product.uberPrice || product.pickmePrice || 0}`}</p>
                                                             </div>
                                                             <button
-                                                                onClick={() => addToOrder(product)}
+                                                                onClick={() => pickAndAdd(product)}
                                                                 className="w-full px-3 py-2 bg-brand text-on-brand rounded-lg hover:bg-brand-hover transition-colors text-[12px] font-[500] flex items-center justify-center gap-2"
                                                             >
                                                                 <Plus size={14} />
@@ -1286,6 +1302,14 @@ export default function POSWaiterBilling() {
                     onSelect={(x) => setSelectedWaiter(x ? x.userId : '')}
                     onClose={() => setShowWaiterPopup(false)}
                     onChanged={() => { fetchWaiters(); fetchWaiterDetails(); fetchTodayItems(); }} />
+            )}
+            {addonFor && (
+                <AddonPicker
+                    product={addonFor.product}
+                    qty={addonFor.qty}
+                    onCancel={() => setAddonFor(null)}
+                    onConfirm={(addons) => { const { product, qty } = addonFor; setAddonFor(null); addToOrder(product, qty, '', addons); }}
+                />
             )}
             {showBillModal && (
                 <div className="fixed inset-0 bg-backdrop bg-opacity-50 z-[9999] flex items-center justify-center p-4">

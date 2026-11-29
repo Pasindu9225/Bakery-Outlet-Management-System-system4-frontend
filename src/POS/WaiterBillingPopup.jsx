@@ -3,6 +3,7 @@ import { X, Banknote, CreditCard, MoreHorizontal } from "lucide-react";
 import toast from "react-hot-toast";
 import axios from "../services/api";
 import { appChannel, appPrice } from "../utils/appPrice";
+import { addonsPerItem, addonLabel } from "../utils/addons";
 import { LoyaltyBox, EMPTY_LOYALTY, loyaltyRedemption, loyaltyRequest } from "../component/BillExtras";
 import EBillPayButton from "../component/EBillPayButton";
 import { tileColor } from "../utils/tileColors";
@@ -54,9 +55,12 @@ export default function WaiterBillingPopup({ products = [], waiter = null, onSel
 
     // Uber / PickMe waiter bill: each item at the product's Uber / PickMe price (owner 12 Nov), as the server bills it
     const waiterCh = appChannel(waiterPaymentType);
-    const waiterUnpaid = (waiterDetails?.unpaidItems || []).map(it => {
+    const waiterUnpaid = (waiterDetails?.unpaidItems || []).map(raw => {
+        const it = { ...raw, productName: raw.productName + addonLabel(raw.addons) };   // add-ons on the line (client 29 Nov)
         const p = waiterCh ? appPrice(products.find(x => x.id === it.productId), waiterCh, null) : null;
-        return p == null ? it : { ...it, unitPrice: p, totalPrice: p * (it.qty ?? it.quantity ?? 0) };
+        if (p == null) return it;
+        const each = p + addonsPerItem(it.addons);   // add-ons cost the same on an app order
+        return { ...it, unitPrice: each, totalPrice: each * (it.qty ?? it.quantity ?? 0) };
     });
     const selectedSubTotal = waiterUnpaid
         ? waiterUnpaid

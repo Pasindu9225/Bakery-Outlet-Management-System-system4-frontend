@@ -75,6 +75,7 @@ const REPORT_CATEGORIES = [
             { label: "Sales by Product",        type: "byProduct" },
             { label: "Sales by Time Interval",  type: "byInterval" },
             { label: "Discounts & Returns",     type: "discountsReturns" },
+            { label: "Sales by Add-on",         type: "addons" },   // client 29 Nov
         ],
     },
     {
@@ -759,6 +760,7 @@ Object.assign(DETAIL_COLUMNS, {
     tables: [["date", "Date"], ["ref", "Bill"], ["product", "Table"], ["outlet", "Outlet"], ["employee", "Cashier"],
         ["sales", "Bill total (Rs.)", "rs"], ["discounts", "Discount (Rs.)", "rs"], ["totalCost", "Service charge (Rs.)", "rs"],
         ["net", "Paid (Rs.)", "rs"], ["reason", "Payment"], ["note", "Remark"]],
+    "sales:addons": [["product", "Add-on"], ["qty", "Qty sold", "num"], ["sales", "Sales (Rs.)", "rs"]],
     "staff:costReport": [["employee", "Staff"], ["qty", "Meals", "num"], ["sales", "Selling value (Rs.)", "rs"],
         ["totalCost", "Recipe cost (Rs.)", "rs"]],
     "profitability:byProduct": [["product", "Product"], ["category", "Category"], ...PROFIT_COLS, ["reason", "Note"]],

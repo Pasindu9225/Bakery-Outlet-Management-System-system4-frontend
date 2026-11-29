@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { appChannel, appPrice } from "../utils/appPrice";
 import { serviceChargeOf } from "../utils/serviceCharge";
 import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
+import { withAddons, addonPayload, addonsPerItem } from "../utils/addons";
+import AddonPicker from "../component/AddonPicker";
 import { tileColor } from "../utils/tileColors";
 import { DirectDiscountBox, LoyaltyBox, EMPTY_DIRECT, EMPTY_LOYALTY, directAmount, loyaltyRedemption, loyaltyRequest } from "../component/BillExtras";
 import EBillPayButton from "../component/EBillPayButton";
@@ -183,7 +185,8 @@ export default function POSTableBilling() {
                  fastMoving: item.isFastMoving,
                  description: "",
                  currentQty: item.currentQty,
-                 isKotEnabled: item.isKotEnabled
+                 isKotEnabled: item.isKotEnabled,
+                 addons: item.addons || []   // add-ons this product takes (client 29 Nov)
              }));
              setProducts(mappedData);
              // Dynamically build categories from backend data
@@ -374,6 +377,7 @@ export default function POSTableBilling() {
                 instructions: item.instructions || "",
                 kotId: item.kotId,
                 isKotEnabled: item.isKotEnabled,
+                addons: item.addons || [],
                 selectedCenterId: item.kotId ? null : (productionCenters[0]?.id || '')
             }));
 
@@ -432,21 +436,31 @@ export default function POSTableBilling() {
     };
 
     // Add a product to the cart (client-side only - not sent to the backend yet).
-    const addToCart = (product, quantity = 1) => {
+    // Add-ons (client 29 Nov): a product that takes add-ons asks for them first; each choice is its own cart line
+    const [addonFor, setAddonFor] = useState(null);   // { product, qty }
+    const pickAndAdd = (product, quantity = 1) => {
+        if (!selectedTable) { toast.error('Please select a table first'); return; }
+        if (product.addons && product.addons.length > 0) { setAddonFor({ product, qty: quantity }); return; }
+        addToCart(product, quantity);
+    };
+    const lastLineOf = (productId) => [...cart].reverse().find(i => i.id === productId);
+
+    const addToCart = (product, quantity = 1, addons = []) => {
         if (!selectedTable) {
             toast.error('Please select a table first');
             return;
         }
+        const line = withAddons(product, addons);
 
         setCart(prev => {
-            const existing = prev.find(i => i.id === product.id);
+            const existing = prev.find(i => i.lineId === line.lineId);
             if (existing) {
-                return prev.map(i => i.id === product.id ? { ...i, qty: i.qty + quantity } : i);
+                return prev.map(i => i.lineId === line.lineId ? { ...i, qty: i.qty + quantity } : i);
             }
-            return [...prev, { ...product, qty: quantity, instructions: '' }];
+            return [...prev, { ...line, qty: quantity, instructions: '' }];
         });
 
-        setHighlightedCartId(product.id);
+        setHighlightedCartId(line.lineId);
         setTimeout(() => setHighlightedCartId(null), 1000);
     };
 
@@ -454,28 +468,28 @@ export default function POSTableBilling() {
     const addByBarcode = (code) => {
         const product = findByBarcode(products, code);
         if (!product) return toast.error(`No item with barcode ${code} at this outlet.`);
-        addToCart(product);
+        pickAndAdd(product);
     };
-    useBarcodeScanner(addByBarcode, !showBillModal && !showNewTableModal);
+    useBarcodeScanner(addByBarcode, !showBillModal && !showNewTableModal && !addonFor);
 
     // a product tile's "Enter quantity..." box (product id being typed for, and the amount)
     const [qtyEntry, setQtyEntry] = useState({ id: null, value: '' });
     const addTypedQty = (product) => {
         const n = parseInt(qtyEntry.value, 10);
-        if (n > 0) addToCart(product, n);
+        if (n > 0) pickAndAdd(product, n);
         setQtyEntry({ id: null, value: '' });
     };
 
-    const updateCartQuantity = (productId, newQuantity) => {
+    const updateCartQuantity = (lineId, newQuantity) => {   // a cart line (product + add-ons)
         if (newQuantity <= 0) {
-            setCart(prev => prev.filter(i => i.id !== productId));
+            setCart(prev => prev.filter(i => i.lineId !== lineId));
             return;
         }
-        setCart(prev => prev.map(i => i.id === productId ? { ...i, qty: newQuantity } : i));
+        setCart(prev => prev.map(i => i.lineId === lineId ? { ...i, qty: newQuantity } : i));
     };
 
-    const removeCartItem = (productId) => {
-        setCart(prev => prev.filter(i => i.id !== productId));
+    const removeCartItem = (lineId) => {
+        setCart(prev => prev.filter(i => i.lineId !== lineId));
     };
 
     // Move everything in the cart into the table's actual order - this is the point items are
@@ -496,6 +510,7 @@ export default function POSTableBilling() {
                 qty: item.qty,
                 unitPrice: item.price,
                 instructions: item.instructions || null,
+                addons: addonPayload(item.addons),   // the server checks and prices them
                 isPaid: false
             })));
             toast.success(`${cart.length} item(s) added to the table`);
@@ -590,7 +605,9 @@ export default function POSTableBilling() {
     const billChannel = appChannel(paymentMethod);
     const pricedOrder = currentOrder.map(item => {
         const p = billChannel ? appPrice(products.find(x => x.id === item.productId), billChannel, null) : null;
-        return p == null ? item : { ...item, unitPrice: p, total: p * item.qty };
+        if (p == null) return item;
+        const each = p + addonsPerItem(item.addons);   // add-ons cost the same on an app order
+        return { ...item, unitPrice: each, total: each * item.qty };
     });
     const subtotal = pricedOrder.reduce((sum, item) => sum + item.total, 0);
     const promoDiscount = Object.values(appliedDiscounts).reduce((sum, val) => sum + val, 0);
@@ -743,7 +760,8 @@ export default function POSTableBilling() {
                     discountId: null,
                     manualDiscount: directShares[i],   // this line's share, like POS Sales
                     promotionId: (promoScope === 'EVERY' || (promoScope === 'SELECTED' && selectedPromoItems.includes(item.id))) ? appliedPromo?.id : null,
-                    paymentMethodId: splitMode ? Number(splitParts[0].methodId) : selectedMethod.paymentMethodId
+                    paymentMethodId: splitMode ? Number(splitParts[0].methodId) : selectedMethod.paymentMethodId,
+                    addons: addonPayload(item.addons)   // priced by the server from the product
                 }))
             };
 
@@ -1157,7 +1175,7 @@ export default function POSTableBilling() {
                                                         onChange={(e) => setSearchTerm(e.target.value)}
                                                     onKeyDown={(e) => {
                                                         const scanned = e.key === 'Enter' && findByBarcode(products, searchTerm);
-                                                        if (scanned) { e.preventDefault(); addToCart(scanned); setSearchTerm(''); }
+                                                        if (scanned) { e.preventDefault(); pickAndAdd(scanned); setSearchTerm(''); }
                                                     }}
                                                         className="w-full pl-10 pr-4 py-2 border border-line rounded-lg text-[14px] focus:border-brand-fg focus:outline-none focus:ring-2 focus:ring-brand-fg/10"
                                                     />
@@ -1181,13 +1199,13 @@ export default function POSTableBilling() {
                                                         const badge = product.currentQty <= 0 ? { label: 'Out of stock', className: 'bg-error/10 text-error' } : { label: `${product.currentQty} in stock`, className: 'bg-success/10 text-success' };
                                                         const outOfStock = product.currentQty <= 0;
                                                         const colour = tileColor(index);
-                                                        const inCart = cart.find(i => i.id === product.id)?.qty || 0;
+                                                        const inCart = cart.filter(i => i.id === product.id).reduce((s, i) => s + i.qty, 0);
                                                         return (
                                                             <div
                                                                 key={product.id}
                                                                 role="button" tabIndex={0}
-                                                                onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget && !outOfStock) addToCart(product); }}
-                                                                onClick={() => !outOfStock && addToCart(product)}
+                                                                onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget && !outOfStock) pickAndAdd(product); }}
+                                                                onClick={() => !outOfStock && pickAndAdd(product)}
                                                                 className={`relative text-left p-3 rounded-xl border-2 transition-all select-none ${outOfStock
                                                                     ? 'border-transparent bg-subtle opacity-50 cursor-not-allowed'
                                                                     : `cursor-pointer active:scale-[0.97] ${inCart > 0 ? 'border-brand-fg bg-brand/5' : `border-transparent ${colour.tint} hover:border-brand-fg/30 hover:shadow-sm`}`
@@ -1208,14 +1226,14 @@ export default function POSTableBilling() {
                                                                 {/* one row: -/qty/+ once in the cart, otherwise an exact quantity */}
                                                                 {!outOfStock && (inCart > 0 ? (
                                                                     <div className="mt-2 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                                                                        <button type="button" onClick={() => updateCartQuantity(product.id, inCart - 1)} aria-label={`One less ${product.name}`}
+                                                                        <button type="button" onClick={() => { const l = lastLineOf(product.id); if (l) updateCartQuantity(l.lineId, l.qty - 1); }} aria-label={`One less ${product.name}`}
                                                                             className="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-lg bg-brand text-on-brand hover:bg-brand-hover">
                                                                             <Minus size={15} />
                                                                         </button>
                                                                         <input type="number" min="0" value={inCart} aria-label={`${product.name} quantity`}
-                                                                            onChange={(e) => updateCartQuantity(product.id, parseInt(e.target.value, 10) || 0)}
+                                                                            onChange={(e) => { const l = lastLineOf(product.id); if (l) updateCartQuantity(l.lineId, (parseInt(e.target.value, 10) || 0) - (inCart - l.qty)); }}
                                                                             className="flex-1 min-w-0 h-9 rounded-lg border border-brand-fg/40 text-center text-[15px] font-[700] text-brand-fg bg-surface focus:outline-none focus:border-brand-fg" />
-                                                                        <button type="button" onClick={() => addToCart(product)} aria-label={`One more ${product.name}`}
+                                                                        <button type="button" onClick={() => pickAndAdd(product)} aria-label={`One more ${product.name}`}
                                                                             className="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-lg bg-brand text-on-brand hover:bg-brand-hover">
                                                                             <Plus size={15} />
                                                                         </button>
@@ -1283,7 +1301,7 @@ export default function POSTableBilling() {
                                                             </thead>
                                                             <tbody>
                                                                 {cart.map((item) => (
-                                                                    <tr key={item.id} className={`border-b border-line transition-all ${highlightedCartId === item.id ? 'pulse-item bg-brand/5' : 'hover:bg-subtle'}`}>
+                                                                    <tr key={item.lineId} className={`border-b border-line transition-all ${highlightedCartId === item.lineId ? 'pulse-item bg-brand/5' : 'hover:bg-subtle'}`}>
                                                                         <td className="px-4 py-3">
                                                                             <div>
                                                                                 <p className="text-[14px] font-[500] text-fg">{item.name}</p>
@@ -1293,7 +1311,7 @@ export default function POSTableBilling() {
                                                                         <td className="px-4 py-3">
                                                                             <div className="flex items-center justify-center gap-1">
                                                                                 <button aria-label="Decrease quantity"
-                                                                                    onClick={() => updateCartQuantity(item.id, item.qty - 1)}
+                                                                                    onClick={() => updateCartQuantity(item.lineId, item.qty - 1)}
                                                                                     className="w-10 h-10 flex items-center justify-center border border-line rounded text-fg-secondary hover:bg-subtle"
                                                                                 >
                                                                                     <Minus size={16} />
@@ -1302,7 +1320,7 @@ export default function POSTableBilling() {
                                                                                     {item.qty}
                                                                                 </span>
                                                                                 <button aria-label="Increase quantity"
-                                                                                    onClick={() => updateCartQuantity(item.id, item.qty + 1)}
+                                                                                    onClick={() => updateCartQuantity(item.lineId, item.qty + 1)}
                                                                                     className="w-10 h-10 flex items-center justify-center border border-line rounded text-fg-secondary hover:bg-subtle"
                                                                                 >
                                                                                     <Plus size={16} />
@@ -1318,7 +1336,7 @@ export default function POSTableBilling() {
                                                                         <td className="px-4 py-3">
                                                                             <div className="flex items-center justify-center">
                                                                                 <button aria-label="Delete"
-                                                                                    onClick={() => removeCartItem(item.id)}
+                                                                                    onClick={() => removeCartItem(item.lineId)}
                                                                                     className="p-1 text-error hover:bg-error/10 rounded transition-colors"
                                                                                 >
                                                                                     <Trash2 size={16} />
@@ -1622,6 +1640,14 @@ export default function POSTableBilling() {
             )}
 
             {/* Bill Modal */}
+            {addonFor && (
+                <AddonPicker
+                    product={addonFor.product}
+                    qty={addonFor.qty}
+                    onCancel={() => setAddonFor(null)}
+                    onConfirm={(addons) => { const { product, qty } = addonFor; setAddonFor(null); addToCart(product, qty, addons); }}
+                />
+            )}
             {showBillModal && (
                 <div className="fixed inset-0 bg-backdrop bg-opacity-50 z-[9999] flex items-center justify-center p-4">
                     <div className="bg-elevated rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">

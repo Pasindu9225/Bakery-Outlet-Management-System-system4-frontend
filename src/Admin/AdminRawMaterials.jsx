@@ -94,6 +94,9 @@ export default function AdminRawMaterials() {
                     minStockLevel: item.minimumStockLevel,
                     status: item.isActive ? 'Active' : 'Inactive',
                     vatIncluded: item.vatIncluded,
+                    isAddon: !!item.isAddon,
+                    addonQty: item.addonQty,
+                    addonPrice: item.addonPrice,
                     unitCost: item.unitCost || 0,
                     packDetails: item.packDetails || [],
                     supplierId: item.supplierId,
@@ -127,6 +130,9 @@ export default function AdminRawMaterials() {
         // expiryDate: '',
         status: 'Active',
         vatIncluded: false,
+        isAddon: false,
+        addonQty: '',
+        addonPrice: '',
         supplierId: ''
     });
 
@@ -374,6 +380,12 @@ export default function AdminRawMaterials() {
             newErrors.packSize = `Choose what is inside one ${formData.unit} and how much (e.g. kg and 18.5)`;
         }
 
+        if (formData.isAddon && !(parseFloat(formData.addonQty) > 0)) {
+            newErrors.addonQty = 'Enter the amount used for one add-on (more than 0)';
+        }
+        if (formData.isAddon && (formData.addonPrice === '' || isNaN(formData.addonPrice) || parseFloat(formData.addonPrice) < 0)) {
+            newErrors.addonPrice = 'Enter the add-on price (0 or more)';
+        }
         if (!formData.unitCost || isNaN(formData.unitCost) || parseFloat(formData.unitCost) < 0) {
             newErrors.unitCost = 'Valid Unit Cost is required';
         }
@@ -414,6 +426,9 @@ export default function AdminRawMaterials() {
             minStockLevel: material.minStockLevel.toString(),
             status: material.status,
             vatIncluded: material.vatIncluded,
+            isAddon: !!material.isAddon,
+            addonQty: material.addonQty != null ? String(material.addonQty) : '',
+            addonPrice: material.addonPrice != null ? String(material.addonPrice) : '',
             unitCost: material.unitCost?.toString() || '',
             supplierId: material.supplierId ? String(material.supplierId) : '',
             genericId: material.genericId ? String(material.genericId) : '',
@@ -449,6 +464,9 @@ export default function AdminRawMaterials() {
             // expiryDate: '',
             status: 'Active',
             vatIncluded: false,
+            isAddon: false,
+            addonQty: '',
+            addonPrice: '',
             unitCost: '',
             supplierId: ''
         });
@@ -504,6 +522,9 @@ export default function AdminRawMaterials() {
                     minimumStockLevel: parseFloat(formData.minStockLevel) || 0,
                     isActive: formData.status === 'Active',
                     vatIncluded: formData.vatIncluded,
+                    isAddon: !!formData.isAddon,
+                    addonQty: formData.isAddon ? parseFloat(formData.addonQty) : null,
+                    addonPrice: formData.isAddon ? parseFloat(formData.addonPrice) : null,
                     unitCost: parseFloat(formData.unitCost) || 0,
                     packDetails: isPackUnit(formData.unit) ? [
                         {
@@ -545,6 +566,9 @@ export default function AdminRawMaterials() {
                     minStockLevel: material.minimumStockLevel,
                     status: material.isActive ? 'Active' : 'Inactive',
                     vatIncluded: !!material.vatIncluded,
+                    isAddon: !!material.isAddon,
+                    addonQty: material.addonQty,
+                    addonPrice: material.addonPrice,
                     unitCost: material.unitCost || 0,
                     packDetails: material.packDetails || [],
                     supplierId: material.supplierId,
@@ -1688,6 +1712,60 @@ export default function AdminRawMaterials() {
                                         </p>
                                     </div>
                                 </div>
+                            </div>
+
+                            {/* Add-on (client 29 Nov): this material can be sold as an add-on on a product */}
+                            <div className="md:col-span-2">
+                                <label className="flex items-start gap-3 p-4 bg-subtle rounded-lg border border-line cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        name="isAddon"
+                                        checked={!!formData.isAddon}
+                                        onChange={(e) => setFormData(prev => ({ ...prev, isAddon: e.target.checked }))}
+                                        className="w-5 h-5 text-brand-fg border-line rounded focus:ring-2 focus:ring-brand-fg mt-0.5"
+                                    />
+                                    <span className="flex-1">
+                                        <span className="block text-[14px] font-[500] text-fg">Can be sold as an add-on</span>
+                                        <span className="block text-[12px] text-fg-secondary">e.g. extra cheese or an egg on a dish. Pick it on a product in Manage Products.</span>
+                                    </span>
+                                </label>
+                                {formData.isAddon && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
+                                        <div>
+                                            <label htmlFor="addonQty" className="block text-[14px] font-[500] text-fg mb-1">
+                                                Amount used per add-on ({formData.unit || 'unit'}) *
+                                            </label>
+                                            <input
+                                                id="addonQty"
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={formData.addonQty}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, addonQty: e.target.value }))}
+                                                placeholder="e.g. 0.03"
+                                                className={`w-full px-4 py-2.5 border rounded-md text-[14px] focus:outline-none focus:ring-2 focus:ring-brand-fg ${errors.addonQty ? 'border-error' : 'border-line'}`}
+                                            />
+                                            {errors.addonQty && <p className="text-error text-[12px] mt-1">{errors.addonQty}</p>}
+                                        </div>
+                                        <div>
+                                            <label htmlFor="addonPrice" className="block text-[14px] font-[500] text-fg mb-1">
+                                                Default add-on price (Rs.) *
+                                            </label>
+                                            <input
+                                                id="addonPrice"
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                value={formData.addonPrice}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, addonPrice: e.target.value }))}
+                                                placeholder="e.g. 150"
+                                                className={`w-full px-4 py-2.5 border rounded-md text-[14px] focus:outline-none focus:ring-2 focus:ring-brand-fg ${errors.addonPrice ? 'border-error' : 'border-line'}`}
+                                            />
+                                            {errors.addonPrice && <p className="text-error text-[12px] mt-1">{errors.addonPrice}</p>}
+                                            <p className="text-[12px] text-fg-muted mt-1">Each product can set its own price.</p>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Stock Alert Info */}

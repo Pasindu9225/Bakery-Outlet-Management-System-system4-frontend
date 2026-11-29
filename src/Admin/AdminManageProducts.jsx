@@ -87,6 +87,7 @@ export default function AdminManageProducts() {
                         id: item.id,
                         code: item.productCode,
                         barcode: item.barcode || '',
+                        addons: item.addons || [],
                         GBmargin: item.gbMargin || 0,
                         name: item.productName,
                         productionStage: item.productionStageName,
@@ -186,6 +187,8 @@ export default function AdminManageProducts() {
     const [formData, setFormData] = useState({
         code: '',
         barcode: '',
+        hasAddons: false,
+        addons: {},   // rawMaterialId -> price on this product
         GBmargin: '',
         name: '',
         category: '',
@@ -217,6 +220,24 @@ export default function AdminManageProducts() {
     const [errors, setErrors] = useState({});
     const [showToast, setShowToast] = useState(false);
     const [toastMessage, setToastMessage] = useState('');
+
+    // Add-ons (client 29 Nov): raw materials marked "Can be sold as an add-on"
+    const [addonMaterials, setAddonMaterials] = useState([]);
+    useEffect(() => {
+        rawMaterialService.getRawMaterials()
+            .then((list) => setAddonMaterials((list || []).filter((m) => m.isAddon)
+                .sort((a, b) => (a.materialName || '').localeCompare(b.materialName || ''))))
+            .catch(() => setAddonMaterials([]));
+    }, []);
+    const toggleAddon = (m) => setFormData((prev) => {
+        const next = { ...(prev.addons || {}) };
+        if (next[m.id] !== undefined) delete next[m.id];
+        else next[m.id] = m.addonPrice != null ? String(m.addonPrice) : '';
+        return { ...prev, addons: next };
+    });
+    const addonsPayload = () => formData.hasAddons
+        ? Object.entries(formData.addons || {}).map(([id, price]) => ({ rawMaterialId: Number(id), price: price === '' ? null : parseFloat(price) }))
+        : [];
 
     const handleChange = (e) => {
         const { name, value, type, checked } = e.target;
@@ -515,6 +536,7 @@ export default function AdminManageProducts() {
                         productName: formData.name,
                         productCode: formData.code,
                         barcode: (formData.barcode || '').trim(),     // "" = no barcode
+                        addons: addonsPayload(),   // [] = none
                         description: formData.description,
                         category: formData.category,
                         brand: formData.brand,
@@ -553,6 +575,7 @@ export default function AdminManageProducts() {
                                     ...product,
                                     code: updatedProduct.productCode,
                                     barcode: updatedProduct.barcode || '',
+                                    addons: updatedProduct.addons || [],
                                     name: updatedProduct.productName,
                                     productionStage: updatedProduct.productionStageName,
                                     category: updatedProduct.categoryName,
@@ -596,6 +619,7 @@ export default function AdminManageProducts() {
                         productName: formData.name,
                         productCode: formData.code,
                         barcode: (formData.barcode || '').trim(),     // "" = no barcode
+                        addons: addonsPayload(),   // [] = none
                         description: formData.description,
                         category: formData.category,
                         brand: formData.brand,
@@ -632,6 +656,7 @@ export default function AdminManageProducts() {
                             id: savedProduct.id,
                             code: savedProduct.productCode,
                             barcode: savedProduct.barcode || '',
+                            addons: savedProduct.addons || [],
                             GBmargin: savedProduct.gbMargin || 0,
                             name: savedProduct.productName,
                             category: savedProduct.categoryName,
@@ -703,6 +728,8 @@ export default function AdminManageProducts() {
         setFormData({
             code: product.code,
             barcode: product.barcode || '',
+            hasAddons: (product.addons || []).length > 0,
+            addons: Object.fromEntries((product.addons || []).map((a) => [a.rawMaterialId, String(a.price)])),
             GBmargin: product.GBmargin.toString(),
             name: product.name,
             category: product.category,
@@ -736,6 +763,8 @@ export default function AdminManageProducts() {
         setFormData({
             code: '',
             barcode: '',
+            hasAddons: false,
+            addons: {},
             GBmargin: '',
             name: '',
             category: '',
@@ -1706,6 +1735,55 @@ export default function AdminManageProducts() {
                                             <option value="Pack">Pack</option>
                                             <option value="Pieces">Pieces</option>
                                         </select>
+                                    </div>
+
+                                    {/* Add-ons (client 29 Nov): which add-ons this product takes, and its price for each */}
+                                    <div className="md:col-span-2">
+                                        <label className="flex items-center gap-3 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={!!formData.hasAddons}
+                                                onChange={(e) => setFormData((prev) => ({ ...prev, hasAddons: e.target.checked }))}
+                                                className="w-5 h-5 accent-brand"
+                                            />
+                                            <span className="text-[14px] font-[500] text-fg">Has add-ons</span>
+                                        </label>
+                                        {formData.hasAddons && (
+                                            addonMaterials.length === 0 ? (
+                                                <p className="text-[13px] text-fg-secondary mt-2">
+                                                    No raw material is marked as an add-on yet. Tick "Can be sold as an add-on" on a raw material first.
+                                                </p>
+                                            ) : (
+                                                <div className="mt-2 border border-line rounded-lg divide-y divide-line">
+                                                    {addonMaterials.map((m) => {
+                                                        const on = formData.addons?.[m.id] !== undefined;
+                                                        return (
+                                                            <div key={m.id} className="flex items-center gap-3 px-3 py-2">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={on}
+                                                                    onChange={() => toggleAddon(m)}
+                                                                    aria-label={`Add-on ${m.materialName}`}
+                                                                    className="w-4 h-4 accent-brand"
+                                                                />
+                                                                <span className="flex-1 min-w-0 text-[14px] text-fg truncate">{m.materialName}</span>
+                                                                <span className="text-[13px] text-fg-secondary">Rs.</span>
+                                                                <input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    step="0.01"
+                                                                    disabled={!on}
+                                                                    value={on ? formData.addons[m.id] : (m.addonPrice ?? '')}
+                                                                    onChange={(e) => setFormData((prev) => ({ ...prev, addons: { ...prev.addons, [m.id]: e.target.value } }))}
+                                                                    aria-label={`Price of ${m.materialName} on this product`}
+                                                                    className="w-28 px-2 py-1.5 border border-line rounded-md text-[14px] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-fg"
+                                                                />
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )
+                                        )}
                                     </div>
 
                                     {/* Barcode (client 29 Nov): scan the item into the box; one per product; empty = none */}

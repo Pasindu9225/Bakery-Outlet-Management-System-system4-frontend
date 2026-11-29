@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { appChannel, appPrice } from "../utils/appPrice";
 import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
+import { withAddons, addonPayload } from "../utils/addons";
+import AddonPicker from "../component/AddonPicker";
 import { LoyaltyBox, EMPTY_LOYALTY, loyaltyRedemption, loyaltyRequest } from "../component/BillExtras";
 import EBillPayButton from "../component/EBillPayButton";
 import { tileColor } from "../utils/tileColors";
@@ -210,6 +212,7 @@ export default function POSSales() {
                 name: item.productName,
                 code: item.productCode,
                 barcode: item.barcode || null,
+                addons: item.addons || [],   // add-ons this product takes (client 29 Nov)
                 price: item.unitPrice,
                 uberPrice: item.uberPrice,     // empty = the normal price
                 pickmePrice: item.pickmePrice,
@@ -291,6 +294,7 @@ export default function POSSales() {
                     qty: item.quantity,
                     unitPrice: linePrice(item),
                     instructions: item.specialInstructions || null,
+                    addons: addonPayload(item.addons),   // client 29 Nov
                     productionCenterId: (item.pcId || selectedPcs[item.id] || productionCenters[0]?.id) ? Number(item.pcId || selectedPcs[item.id] || productionCenters[0]?.id) : null,
                     billId: billId
                 };
@@ -461,8 +465,8 @@ export default function POSSales() {
                 }
             }
 
-            discounts[item.id] = itemDiscount;
-            cartDiscountsMeta[item.id] = appliedRule;
+            discounts[item.lineId] = itemDiscount;
+            cartDiscountsMeta[item.lineId] = appliedRule;
         });
 
         setAppliedDiscounts(discounts);
@@ -520,7 +524,7 @@ export default function POSSales() {
     const confirmQtyModal = () => {
         const qty = parseInt(pendingQty) || 1;
         if (pendingProduct) {
-            addToCart(pendingProduct, qty);
+            pickAndAdd(pendingProduct, qty);
         }
         setShowQtyModal(false);
         setPendingProduct(null);
@@ -541,7 +545,15 @@ export default function POSSales() {
         available: product.stock,
     });
 
-    const addToCart = async (product, quantity = 1) => {
+    // Add-ons (client 29 Nov): a product that takes add-ons asks for them first; each choice is its own cart line
+    const [addonFor, setAddonFor] = useState(null);   // { product, qty }
+    const pickAndAdd = (product, quantity = 1) => {
+        if (product.addons && product.addons.length > 0) { setAddonFor({ product, qty: quantity }); return; }
+        addToCart(product, quantity);
+    };
+    const inCartOf = (productId, exceptLineId) => cart.filter(i => i.id === productId && i.lineId !== exceptLineId).reduce((s, i) => s + i.quantity, 0);
+
+    const addToCart = async (product, quantity = 1, addons = []) => {
         if (isExpired(product.expiryDate)) {
             toast.error(`${product.name} expired on ${product.expiryDate} and cannot be sold.`);
             return;
@@ -552,27 +564,27 @@ export default function POSSales() {
             return;
         }
 
-        const existingItem = cart.find(item => item.id === product.id);
-
+        const line = withAddons(product, addons);
+        // stock is per product: every line of it (with or without add-ons) counts
+        if (inCartOf(product.id) + quantity > product.stock) {
+            setInsufficientItem(product.name);
+            setShowInsufficientStock(true);
+            return;
+        }
+        const existingItem = cart.find(item => item.lineId === line.lineId);
         if (existingItem) {
-            if (existingItem.quantity + quantity > product.stock) {
-                setInsufficientItem(product.name);
-                setShowInsufficientStock(true);
-                return;
-            }
-
             setCart(cart.map(item =>
-                item.id === product.id
+                item.lineId === line.lineId
                     ? { ...item, quantity: item.quantity + quantity }
                     : item
             ));
         } else {
-            // store a copy of the product with quantity and special instructions
-            setCart([...cart, { ...product, quantity, specialInstructions: "" }]);
+            // store a copy of the product (with its add-ons) with quantity and special instructions
+            setCart([...cart, { ...line, quantity, specialInstructions: "" }]);
         }
 
         // Visual feedback
-        setHighlightedItemId(product.id);
+        setHighlightedItemId(line.lineId);
         setTimeout(() => setHighlightedItemId(null), 1000);
     };
 
@@ -583,48 +595,49 @@ export default function POSSales() {
             toast.error(`No item with barcode ${code} at this outlet.`);
             return;
         }
-        addToCart(product);
+        pickAndAdd(product);
     };
-    useBarcodeScanner(addByBarcode, !showPayment && !showQtyModal);
+    useBarcodeScanner(addByBarcode, !showPayment && !showQtyModal && !addonFor);
 
     // Update cart item quantity
-    const updateQuantity = (id, newQuantity) => {
+    const updateQuantity = (id, newQuantity) => {   // id = the cart line (lineId)
         if (newQuantity <= 0) {
             removeFromCart(id);
             return;
         }
 
-        const product = products.find(p => p.id === id);
-        if (product && newQuantity > product.stock) {
+        const line = cart.find(i => i.lineId === id);
+        const product = line && products.find(p => p.id === line.id);
+        if (product && newQuantity + inCartOf(product.id, id) > product.stock) {
             setInsufficientItem(product.name);
             setShowInsufficientStock(true);
             return;
         }
 
         setCart(cart.map(item =>
-            item.id === id ? { ...item, quantity: newQuantity } : item
+            item.lineId === id ? { ...item, quantity: newQuantity } : item
         ));
     };
 
     // Update special instructions for cart item
     const updateSpecialInstructions = (id, instructions) => {
         setCart(cart.map(item =>
-            item.id === id ? { ...item, specialInstructions: instructions } : item
+            item.lineId === id ? { ...item, specialInstructions: instructions } : item
         ));
     };
     // Remove from cart
     // Removing a line can be undone for a few seconds (mis-taps on a touch screen).
     const removeFromCart = (id) => {
-        const index = cart.findIndex(item => item.id === id);
+        const index = cart.findIndex(item => item.lineId === id);
         if (index === -1) return;
         const removed = cart[index];
-        setCart(prev => prev.filter(item => item.id !== id));
+        setCart(prev => prev.filter(item => item.lineId !== id));
         toast((t) => (
             <span className="flex items-center gap-3">
                 <span>Removed {removed.name}</span>
                 <button
                     onClick={() => {
-                        setCart(prev => prev.some(item => item.id === id)
+                        setCart(prev => prev.some(item => item.lineId === id)
                             ? prev
                             : [...prev.slice(0, index), removed, ...prev.slice(index)]);
                         toast.dismiss(t.id);
@@ -732,7 +745,7 @@ export default function POSSales() {
     const linePrice = (item) => appPrice(item, saleChannel, item.price);
     const subtotal = cart.reduce((sum, item) => sum + (linePrice(item) * item.quantity), 0);
     // Raw discount before any cap
-    const rawDiscount = cart.reduce((sum, item) => sum + ((appliedDiscounts[item.id] || 0) * item.quantity), 0);
+    const rawDiscount = cart.reduce((sum, item) => sum + ((appliedDiscounts[item.lineId] || 0) * item.quantity), 0);
     // Apply Max Discount Cap from promo (if set)
     const promoDiscount = (appliedPromo?.maxCap != null)
         ? Math.min(rawDiscount, appliedPromo.maxCap)
@@ -960,7 +973,7 @@ export default function POSSales() {
             toast.error("A direct discount needs a Manager's code");
             return;
         }
-        const lineLeft = cart.map(item => Math.max(0, linePrice(item) * item.quantity - (appliedDiscounts[item.id] || 0) * item.quantity));
+        const lineLeft = cart.map(item => Math.max(0, linePrice(item) * item.quantity - (appliedDiscounts[item.lineId] || 0) * item.quantity));
         const leftTotal = lineLeft.reduce((x, y) => x + y, 0);
         let directLeft = Math.round(directDiscount * 100);
         const directShares = lineLeft.map((left, i) => {
@@ -991,11 +1004,12 @@ export default function POSSales() {
                 unitPrice: linePrice(item),
                 paymentMethodId: splitMode ? Number(splitParts[0].methodId) : paymentMethodId, // split: the parts are in payments
                 promotionId: appliedPromo?.id || null,
-                discountId: appliedDiscountsMeta[item.id]?.discountId || null,
+                discountId: appliedDiscountsMeta[item.lineId]?.discountId || null,
                 manualDiscount: directShares[i],
                 freeMealReason: (isFreeMeal || isStaffMeal) ? effectiveReason : null,
                 bankTransferCode: splitMode ? null : ((paymentMethod === 'bank' || paymentMethod === 'bank transfer') ? bankRef : (paymentMethod === 'card' ? `${cardRef.trim()} (card **** ${cardLast4})` : null)),
-                specialInstructions: item.specialInstructions || ""
+                specialInstructions: item.specialInstructions || "",
+                addons: addonPayload(item.addons)   // the server prices them from the product
             }))
         };
 
@@ -1328,7 +1342,7 @@ export default function POSSales() {
                                                 e.preventDefault();
                                                 const scanned = findByBarcode(products, searchQuery);
                                                 if (scanned) {
-                                                    addToCart(scanned);
+                                                    pickAndAdd(scanned);
                                                     setSearchQuery('');
                                                     setSearchResults([]);
                                                     return;
@@ -1526,12 +1540,12 @@ export default function POSSales() {
                                 ) : (
                                     <div className="space-y-3">
                                         {cart.map((item) => (
-                                            <div key={item.id} className={`px-2 py-2 rounded-lg transition-all ${highlightedItemId === item.id ? 'pulse-item bg-brand/10 border border-brand-fg' : 'bg-subtle'}`}>
+                                            <div key={item.lineId} className={`px-2 py-2 rounded-lg transition-all ${highlightedItemId === item.lineId ? 'pulse-item bg-brand/10 border border-brand-fg' : 'bg-subtle'}`}>
                                                 <div className="flex items-center gap-1.5">
                                                     <p className="flex-1 min-w-0 text-[14px] font-[500] text-fg leading-snug break-normal" title={item.name}>{item.name}</p>
                                                     <div className="flex items-center gap-1 shrink-0">
                                                         <button
-                                                            onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                                                            onClick={() => updateQuantity(item.lineId, item.quantity - 1)}
                                                             aria-label={`One less ${item.name}`}
                                                             className="w-7 h-7 flex items-center justify-center border border-line text-fg-secondary hover:bg-hover rounded-lg"
                                                         >
@@ -1539,7 +1553,7 @@ export default function POSSales() {
                                                         </button>
                                                         <span className="w-6 text-center text-[14px] font-[600]">{item.quantity}</span>
                                                         <button
-                                                            onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                                            onClick={() => updateQuantity(item.lineId, item.quantity + 1)}
                                                             aria-label={`One more ${item.name}`}
                                                             className="w-7 h-7 flex items-center justify-center border border-line text-fg-secondary hover:bg-hover rounded-lg"
                                                         >
@@ -1548,7 +1562,7 @@ export default function POSSales() {
                                                     </div>
                                                     <p className="min-w-[60px] text-right text-[14px] font-[600] text-fg whitespace-nowrap">Rs. {(linePrice(item) * item.quantity).toLocaleString()}</p>
                                                     <button
-                                                        onClick={() => removeFromCart(item.id)}
+                                                        onClick={() => removeFromCart(item.lineId)}
                                                         aria-label={`Remove ${item.name}`}
                                                         title="Remove from cart"
                                                         className="p-1.5 text-error hover:bg-error/10 rounded shrink-0"
@@ -1559,18 +1573,18 @@ export default function POSSales() {
 
                                                 {/* a note for the kitchen / MPC: KOT items only; it shows on the KOT ticket */}
                                                 {(item.kotBased || item.isKotEnabled || item.isMpcDish) && (
-                                                    noteOpen[item.id] || item.specialInstructions ? (
+                                                    noteOpen[item.lineId] || item.specialInstructions ? (
                                                         <input
                                                             type="text"
                                                             aria-label={`Note for ${item.name}`}
                                                             placeholder="Note for the kitchen (e.g. no chilli)"
                                                             value={item.specialInstructions || ""}
-                                                            onChange={(e) => updateSpecialInstructions(item.id, e.target.value)}
+                                                            onChange={(e) => updateSpecialInstructions(item.lineId, e.target.value)}
                                                             className="mt-1.5 w-full px-2 py-1 bg-surface border border-line rounded text-[12px] text-fg focus:outline-none focus:border-brand-fg"
                                                         />
                                                     ) : (
                                                         <button
-                                                            onClick={() => setNoteOpen(prev => ({ ...prev, [item.id]: true }))}
+                                                            onClick={() => setNoteOpen(prev => ({ ...prev, [item.lineId]: true }))}
                                                             className="mt-1 text-[12px] text-brand-fg hover:underline"
                                                         >
                                                             + Add note for the kitchen
@@ -1614,18 +1628,18 @@ export default function POSSales() {
                                                 )}
 
                                                 {/* Per-item auto-discount remove button (no label shown here – discount shown at bill level) */}
-                                                {appliedDiscounts[item.id] > 0 && appliedDiscountsMeta[item.id] && (
+                                                {appliedDiscounts[item.lineId] > 0 && appliedDiscountsMeta[item.lineId] && (
                                                     <div className="mt-2 flex items-center gap-1 p-1.5 bg-hover/40 rounded border border-success/20">
-                                                        {appliedDiscountsMeta[item.id]?.ruleType === 'TIME_BASED' ? (
+                                                        {appliedDiscountsMeta[item.lineId]?.ruleType === 'TIME_BASED' ? (
                                                             <ClockIcon size={12} className="text-brand-fg shrink-0" />
                                                         ) : (
                                                             <TagIcon size={12} className="text-success shrink-0" />
                                                         )}
                                                         <span className="text-[12px] text-success font-[500] flex-1">
-                                                            {appliedDiscountsMeta[item.id]?.name || 'Discount'} applied
+                                                            {appliedDiscountsMeta[item.lineId]?.name || 'Discount'} applied
                                                         </span>
                                                         <button
-                                                            onClick={() => handleRemoveAutoDiscount(item.id, appliedDiscountsMeta[item.id].discountId)}
+                                                            onClick={() => handleRemoveAutoDiscount(item.id, appliedDiscountsMeta[item.lineId].discountId)}
                                                             className="p-0.5 hover:bg-surface rounded-full text-fg-secondary transition-colors"
                                                             title="Remove discount"
                                                         >
@@ -2286,6 +2300,14 @@ export default function POSSales() {
             )}
 
             {/* Quantity Input Modal */}
+            {addonFor && (
+                <AddonPicker
+                    product={addonFor.product}
+                    qty={addonFor.qty}
+                    onCancel={() => setAddonFor(null)}
+                    onConfirm={(addons) => { const { product, qty } = addonFor; setAddonFor(null); addToCart(product, qty, addons); }}
+                />
+            )}
             {showQtyModal && pendingProduct && (
                 <div className="fixed inset-0 bg-backdrop bg-opacity-50 z-[9999] flex items-center justify-center p-4">
                     <div className="bg-elevated rounded-lg shadow-xl w-full max-w-sm">
