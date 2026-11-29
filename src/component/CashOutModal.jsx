@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { offlineBills } from "../utils/offline";
 import { X, Wallet } from "lucide-react";
 import { BillSlip, printInWindow, printedAt } from "./print/ThermalPrint";
 import useOutletInfo from "../utils/useOutletInfo";
@@ -59,6 +60,8 @@ export default function CashOutModal({ onClose }) {
     const total = NOTES.reduce((sum, n) => sum + n * (parseInt(counts[n], 10) || 0), 0);
 
     const save = async () => {
+        const unsent = offlineBills().length;   // offline counter bills (client 30 Nov) must reach the server first
+        if (unsent > 0) return toast.error(`${unsent} offline bill(s) on this computer are not sent yet. Connect to the internet and let them send first.`);
         if (total <= 0) return toast.error("Count all the cash in the drawer.");
         if (!managerCode.trim()) return toast.error("A cash out needs the Manager's code.");
         setSaving(true);

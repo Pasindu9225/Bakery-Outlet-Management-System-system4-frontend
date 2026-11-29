@@ -1,4 +1,5 @@
 import axiosInstance from './api';
+import { saveCache, loadCache, isNetworkError } from '../utils/offline';
 
 const baseUrl = process.env.REACT_APP_BASE_URL;
 
@@ -86,16 +87,32 @@ const posService = {
     },
 
     // Daily Operations
+    // offline (client 30 Nov): the last list this computer saw, when the server cannot be reached
     getTodayItems: async (outletId) => {
-        const response = await axiosInstance.get(`/api/pos/v1/today-production-items`, {
-            params: { outletId }
-        });
-        return response.data;
+        const key = `items:${outletId}:1`;   // the key POS Sales updates after an offline bill
+        try {
+            const response = await axiosInstance.get(`/api/pos/v1/today-production-items`, {
+                params: { outletId }
+            });
+            saveCache(key, response.data);
+            return response.data;
+        } catch (err) {
+            const saved = isNetworkError(err) ? loadCache(key) : null;
+            if (saved) return saved.data;
+            throw err;
+        }
     },
 
     getPaymentMethods: async () => {
-        const response = await axiosInstance.get(`/api/pos/v1/payment-methods`);
-        return response.data;
+        try {
+            const response = await axiosInstance.get(`/api/pos/v1/payment-methods`);
+            saveCache("paymentMethods", response.data);
+            return response.data;
+        } catch (err) {
+            const saved = isNetworkError(err) ? loadCache("paymentMethods") : null;
+            if (saved) return saved.data;
+            throw err;
+        }
     },
 
     validatePromo: async (code) => {

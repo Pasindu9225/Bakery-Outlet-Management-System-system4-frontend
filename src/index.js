@@ -124,6 +124,11 @@ axios.interceptors.response.use(
 
 );
 
+// Offline counter billing (client 30 Nov): the app opens after a refresh with no internet (built app only)
+if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("/offline-sw.js").catch((e) => console.warn("Offline cache not started:", e)));
+}
+
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
     <ThemeProvider>

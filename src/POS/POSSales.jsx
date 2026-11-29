@@ -50,6 +50,7 @@ import CashQuickButtons from "../component/CashQuickButtons.jsx";
 import ExpiryTag, { expiryStatus, isExpired } from "../component/ExpiryTag.jsx";
 import ReportWastageModal from "../component/ReportWastageModal.jsx";
 import posService from "../services/posService";
+import { newBillRef, localNow, queueBill, isNetworkError, useOfflineBills, retryBill, removeBill, takeFromSavedItems } from "../utils/offline";
 
 import managerService from "../services/managerService";
 import { Tag as TagIcon, Clock as ClockIcon } from "lucide-react";
@@ -793,6 +794,9 @@ export default function POSSales() {
     const [eBillOpen, setEBillOpen] = useState(false);
     const [eBillPhone, setEBillPhone] = useState('');
     const eBillPhoneRef = useRef(null);
+    // Offline counter billing (client 30 Nov): bills kept on this computer are sent when the internet is back
+    const offline = useOfflineBills(posService.submitSale);
+    useEffect(() => { if (offline.online && offline.waiting === 0) fetchTodayItems(); }, [offline.online, offline.waiting]);   // fresh counts once sent
     // a loyalty customer on the bill: the e-bill goes to their registered number without asking again
     const loyaltyPhone = customer && isMobile(customer.contactNumber) ? customer.contactNumber : null;
     useEffect(() => { if (cart.length === 0) { setCartCash(''); setEBillOpen(false); setEBillPhone(''); } }, [cart.length]);
@@ -1013,6 +1017,67 @@ export default function POSSales() {
             }))
         };
 
+        saleData.clientRef = newBillRef();   // the same bill sent twice is saved once
+
+        // No internet: a plain counter bill is kept on this computer and printed with its temporary number
+        const saveOffline = () => {
+            const blocked = [
+                (isFreeMeal || isStaffMeal) && 'a free or staff meal',
+                selectedMethodObj.category === 'CREDIT' && 'pay later (credit)',
+                splitMode && 'a split payment',
+                directDiscount > 0 && "a Manager's discount",
+                appliedPromo && 'a promo code',
+                (customer || redeemPoints) && 'loyalty points',
+                eBillPhoneRef.current && 'an E-Bill',
+                cart.some(item => item.isMpcDish) && 'an MPC dish',
+            ].filter(Boolean);
+            if (blocked.length) {
+                toast.error(`No internet: ${blocked.join(', ')} cannot be billed offline. Remove it, or wait for the internet.`, { duration: 6000 });
+                eBillPhoneRef.current = null;
+                return;
+            }
+            const offlineSale = { ...saleData, offlineAt: localNow() };
+            if (!queueBill(offlineSale)) {
+                toast.error('No internet, and this computer could not keep the bill. Do not give the goods; try again.');
+                return;
+            }
+            const kotItemsOffline = cart.filter(item => item.kotBased || item.isKotEnabled).map(item => ({
+                productName: item.name, qty: item.quantity, specialInstructions: item.specialInstructions || ""
+            }));
+            const printPayload = {
+                type: 'ACTUAL',
+                transactionId: offlineSale.clientRef,
+                cashierName: getLoggedInCashierName(),
+                deliveryOption: deliveryOption,
+                items: cart.map(item => ({ productName: item.name, qty: item.quantity, unitPrice: linePrice(item) })),
+                subTotal: subtotal,
+                discount: totalDiscount,
+                finalTotal: total,
+                paymentMethod: selectedMethodObj.name,
+                cashGiven: paymentMethod === 'cash' ? (parseFloat(cashReceived) || 0) : 0,
+                change: paymentMethod === 'cash' ? calculateChange() : 0,
+                kotItems: kotItemsOffline,
+                printBill: shouldPrint,
+                isUberOrPickMe: /uber|pickme|picme/i.test(`${deliveryOption || ''} ${selectedMethodObj.name || ''}`)
+            };
+            if (shouldPrint || kotItemsOffline.length > 0) {
+                setPrintData(printPayload);
+                setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => { window.print(); setPrintData(null); })), 150);
+            }
+            // the screen (and the saved list) show the sold items gone
+            const sold = {};
+            cart.forEach(item => { sold[item.id] = (sold[item.id] || 0) + item.quantity; });
+            setProducts(prev => prev.map(p => (sold[p.id] ? { ...p, stock: Math.max(0, p.stock - sold[p.id]), currentQty: Math.max(0, (p.currentQty || 0) - sold[p.id]) } : p)));
+            takeFromSavedItems(`items:${outletId}:1`, sold);
+            setCart([]);
+            setShowPayment(false);
+            resetPaymentForm();
+            removePromo();
+            toast.success(`No internet: bill ${offlineSale.clientRef} is saved on this computer and will be sent when the internet is back.`, { duration: 6000 });
+            if (searchInputRef.current) searchInputRef.current.focus();
+        };
+        if (!navigator.onLine) return saveOffline();
+
         try {
             const data = await posService.submitSale(saleData);
 
@@ -1104,6 +1169,7 @@ export default function POSSales() {
             }
         } catch (error) {
             console.error("Error saving sale:", error);
+            if (isNetworkError(error)) return saveOffline();   // the internet dropped on the way
             if (error.response?.status === 400 && error.response.data?.message?.includes("Opening balance must be declared")) {
                 toast.error("Opening balance must be declared before processing sales.");
                 navigate('/posDashboard');
@@ -1312,6 +1378,25 @@ export default function POSSales() {
 
                         {/* Left Panel - Product Search & Selection */}
                         <div className="lg:col-span-8 bg-surface rounded-lg shadow-sm border border-line p-4 flex flex-col">
+
+                            {/* Offline counter billing (client 30 Nov) */}
+                            {(!offline.online || offline.waiting > 0 || offline.failed.length > 0) && (
+                                <div role="status" className={`mb-3 rounded-lg border px-3 py-2 text-[13px] ${!offline.online ? 'border-warning bg-warning/10 text-fg' : 'border-line bg-subtle text-fg'}`}>
+                                    {!offline.online
+                                        ? <p><span className="font-[600]">No internet.</span> Counter bills (cash or card) are saved on this computer and sent when the internet is back. Tables, waiters, loyalty, E-Bill, promo codes and Manager codes need the internet.</p>
+                                        : offline.waiting > 0 && <p>Sending {offline.waiting} offline bill(s)...</p>}
+                                    {!offline.online && offline.waiting > 0 && <p className="mt-1">{offline.waiting} bill(s) waiting on this computer.</p>}
+                                    {offline.failed.map(b => (
+                                        <p key={b.ref} className="mt-1 text-error">
+                                            Bill {b.ref} was refused: {b.error}{' '}
+                                            <button type="button" onClick={() => retryBill(b.ref)} className="underline font-[600]">Try again</button>{" "}
+                                            <button type="button" className="underline" onClick={async () => {
+                                                if (await confirmDialog(`Remove bill ${b.ref} from this computer? It will NOT be saved on the server. Only do this after the Manager has dealt with it.`, { confirmText: "Remove", danger: true })) removeBill(b.ref);
+                                            }}>Remove</button>
+                                        </p>
+                                    ))}
+                                </div>
+                            )}
 
                             {/* Search Header */}
                             <div className="mb-4">

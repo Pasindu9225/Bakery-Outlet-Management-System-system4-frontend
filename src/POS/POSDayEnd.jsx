@@ -30,6 +30,7 @@ import POSNavBar from "../component/POSNavBar.jsx";
 import POSSidebar from "../component/POSSidebar.jsx";
 import Loader from "../component/Loader.jsx";
 import toast from "react-hot-toast";
+import { offlineBills } from "../utils/offline";
 import { PrintArea, DayEndReportSlip } from "../component/print/ThermalPrint";
 
 export default function POSDayEnd() {
@@ -355,6 +356,8 @@ export default function POSDayEnd() {
     };
 
     const handleFinalizeDayEnd = async () => {
+        const unsent = offlineBills().length;   // offline counter bills (client 30 Nov) must reach the server first
+        if (unsent > 0) return toast.error(`${unsent} offline bill(s) on this computer are not sent yet. Connect to the internet and let them send first.`);
         try {
             const today = new Date().toLocaleDateString('en-CA');
             const userId = localStorage.getItem("userId");
