@@ -68,7 +68,6 @@ const AdminProductionCenter = lazy(() => import("./Admin/AdminProductionCenter")
 const AdminOutletManagement = lazy(() => import("./Admin/AdminOutletManagement"));
 const AdminPromoCodes = lazy(() => import("./Admin/AdminPromoCodes"));
 const AdminDiscountRules = lazy(() => import("./Admin/AdminDiscountRules"));
-const AdminServiceCharge = lazy(() => import("./Admin/AdminServiceCharge"));
 const AdminVerificationCodes = lazy(() => import("./Admin/AdminVerificationCodes"));
 const AdminWastage = lazy(() => import("./Admin/AdminWastage"));
 const AdminAuditLog = lazy(() => import("./Admin/AdminAuditLog"));
@@ -654,14 +653,6 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={["1"]}>
               <AdminPromoCodes />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/adminServiceCharge"
-          element={
-            <ProtectedRoute allowedRoles={["1"]}>
-              <AdminServiceCharge />
             </ProtectedRoute>
           }
         />

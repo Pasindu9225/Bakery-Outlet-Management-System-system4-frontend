@@ -40,7 +40,6 @@ export const posBill = (printData, outlet = {}) => ({
     totals: [
         ["Subtotal", printData.subTotal],
         ["Discount", printData.discount > 0 ? -printData.discount : null],
-        ["Service charge", printData.serviceCharge > 0 ? printData.serviceCharge : null],
         ["Total", printData.finalTotal],
         // cash bills: what the customer gave and the change handed back
         ["Cash", printData.cashGiven > 0 ? printData.cashGiven : null],

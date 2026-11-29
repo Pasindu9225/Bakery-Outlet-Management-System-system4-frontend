@@ -8,10 +8,6 @@ test("amounts are shown as Rs. with thousand separators and 2 decimals", () => {
 
 test("a bill shows a tax line only when the total includes tax, and a discount only when given", () => {
   expect(posTotals({ subTotal: 310, discount: 0, finalTotal: 310 }).map((t) => t.label)).toEqual(["Sub Total", "Total"]);
-  // service charge: its own line, never read as tax (client 29 Nov)
-  const sc = posTotals({ subTotal: 1000, discount: 100, finalTotal: 990, serviceCharge: 90, serviceChargePercent: 10 });
-  expect(sc.map((t) => t.label)).toEqual(["Sub Total", "Discount", "Service charge (10%)", "Total"]);
-  expect(sc.find((t) => t.label.startsWith("Service")).value).toBe(90);
   const taxed = posTotals({ subTotal: 140, discount: 0, finalTotal: 154 });
   expect(taxed.map((t) => t.label)).toEqual(["Sub Total", "Tax (10%)", "Total"]);
   expect(taxed[1].value).toBeCloseTo(14);
