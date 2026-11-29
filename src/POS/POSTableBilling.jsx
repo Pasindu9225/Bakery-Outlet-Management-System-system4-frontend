@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { appChannel, appPrice } from "../utils/appPrice";
+import { serviceChargeOf } from "../utils/serviceCharge";
 import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
 import { tileColor } from "../utils/tileColors";
 import { DirectDiscountBox, LoyaltyBox, EMPTY_DIRECT, EMPTY_LOYALTY, directAmount, loyaltyRedemption, loyaltyRequest } from "../component/BillExtras";
@@ -245,6 +246,15 @@ export default function POSTableBilling() {
 
     // Payment States
     const [showBillModal, setShowBillModal] = useState(false);
+    // Service charge (client 29 Nov): the Admin's %; the cashier ticks it, or not, on each bill (0% = no tick shown)
+    const [serviceChargePercent, setServiceChargePercent] = useState(0);
+    const [addServiceCharge, setAddServiceCharge] = useState(false);
+    useEffect(() => {
+        if (!showBillModal) return;
+        axios.get('/api/pos/v1/service-charge')
+            .then((res) => setServiceChargePercent(Number(res.data?.percent) || 0))
+            .catch(() => setServiceChargePercent(0));
+    }, [showBillModal]);
     const [amountReceived, setAmountReceived] = useState('');
     // split payment: one bill over several methods (e.g. cash + card)
     const [splitMode, setSplitMode] = useState(false);
@@ -587,7 +597,9 @@ export default function POSTableBilling() {
     const directDiscount = directAmount(subtotal - promoDiscount, direct);
     const redemption = loyaltyRedemption(subtotal - promoDiscount - directDiscount, loyalty);
     const totalDiscount = promoDiscount + directDiscount + redemption;
-    const totalPayable = subtotal - totalDiscount;   // no tax on table bills
+    // no tax on table bills; the service charge is on the bill after discounts, as the server works it out
+    const serviceCharge = addServiceCharge && serviceChargePercent > 0 ? serviceChargeOf(subtotal - totalDiscount, serviceChargePercent) : 0;
+    const totalPayable = subtotal - totalDiscount + serviceCharge;
 
     // Promo verification
     const verifyPromo = async () => {
@@ -716,6 +728,7 @@ export default function POSTableBilling() {
                 amountReceived: receivedAmount,
                 totalAmount: totalPayable,
                 managerCode: isFreeMeal ? (meal.approvalCode || '').trim() : (directDiscount > 0 ? direct.managerCode.trim() : null),
+                addServiceCharge: serviceCharge > 0,   // the server adds the Admin's %
                 ...loyaltyRequest(loyalty),
                 payments: splitMode ? splitPayload(splitParts) : null,
                 paymentMethodId: splitMode ? Number(splitParts[0].methodId) : selectedMethod.paymentMethodId,
@@ -761,6 +774,8 @@ export default function POSTableBilling() {
                 })),
                 subTotal: subtotal,
                 discount: totalDiscount,
+                serviceCharge: Number(saleData.serviceChargeAmount ?? serviceCharge) || 0,
+                serviceChargePercent: serviceChargePercent,
                 finalTotal: saleData.totalAmount || totalPayable,
                 // cash bills: what the customer gave and the balance handed back
                 cardLast4: !splitMode && selectedMethod.category === 'CARD' ? cardLast4 : null,
@@ -771,6 +786,7 @@ export default function POSTableBilling() {
             };
             setPrintPayloadToUse(printPayload);
             setDirect(EMPTY_DIRECT);
+            setAddServiceCharge(false);
             setLoyalty(EMPTY_LOYALTY);
             setPayRef('');
             setCardLast4('');
@@ -1657,6 +1673,20 @@ export default function POSTableBilling() {
                                             <span>Discount:</span>
                                             <span className="font-[500]">-Rs. {totalDiscount.toFixed(2)}</span>
                                         </div>
+                                    )}
+                                    {serviceChargePercent > 0 && (
+                                        <label className="flex justify-between items-center gap-3 text-[14px] cursor-pointer">
+                                            <span className="flex items-center gap-2">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={addServiceCharge}
+                                                    onChange={(e) => setAddServiceCharge(e.target.checked)}
+                                                    className="w-4 h-4 accent-brand"
+                                                />
+                                                <span className="text-fg">Add service charge ({serviceChargePercent}%)</span>
+                                            </span>
+                                            <span className="font-[500]">{serviceCharge > 0 ? `Rs. ${serviceCharge.toFixed(2)}` : ''}</span>
+                                        </label>
                                     )}
                                     <div className="flex justify-between text-[16px] font-[600] border-t border-line pt-2">
                                         <span className="text-fg">Total:</span>
