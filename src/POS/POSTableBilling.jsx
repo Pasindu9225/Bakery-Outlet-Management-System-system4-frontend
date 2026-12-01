@@ -56,6 +56,7 @@ import useOutletInfo from "../utils/useOutletInfo";
 import { PosPrintout } from "../component/print/ThermalPrint";
 import SaleSectionPicker from "../component/SaleSectionPicker";
 import SplitPayment, { splitMethods, startSplit, splitProblem, splitPayload, splitText } from "../component/SplitPayment";
+import { FEATURES } from "../utils/features";
 
 
 export default function POSTableBilling() {
@@ -253,7 +254,7 @@ export default function POSTableBilling() {
     const [serviceChargePercent, setServiceChargePercent] = useState(0);
     const [addServiceCharge, setAddServiceCharge] = useState(false);
     useEffect(() => {
-        if (!showBillModal) return;
+        if (!showBillModal || !FEATURES.serviceCharge) return;
         axios.get('/api/pos/v1/service-charge')
             .then((res) => setServiceChargePercent(Number(res.data?.percent) || 0))
             .catch(() => setServiceChargePercent(0));
@@ -1170,7 +1171,7 @@ export default function POSTableBilling() {
                                                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-fg-secondary" size={18} />
                                                     <input
                                                         type="text"
-                                                    placeholder="Search or scan: name, code, barcode..."
+                                                    placeholder={FEATURES.barcode ? "Search or scan: name, code, barcode..." : "Search products by name or code..."}
                                                         value={searchTerm}
                                                         onChange={(e) => setSearchTerm(e.target.value)}
                                                     onKeyDown={(e) => {
@@ -1700,7 +1701,7 @@ export default function POSTableBilling() {
                                             <span className="font-[500]">-Rs. {totalDiscount.toFixed(2)}</span>
                                         </div>
                                     )}
-                                    {serviceChargePercent > 0 && (
+                                    {FEATURES.serviceCharge && serviceChargePercent > 0 && (
                                         <label className="flex justify-between items-center gap-3 text-[14px] cursor-pointer">
                                             <span className="flex items-center gap-2">
                                                 <input

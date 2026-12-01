@@ -28,6 +28,7 @@ import {
 import { NavLink, useNavigate } from "react-router-dom";
 import { performLogout, getRoleName } from "../utils/auth";
 import RoleAvatar from "./RoleAvatar";
+import { FEATURES } from "../utils/features";
 
 export default function AdminSidebar({ sidebarOpen }) {
   const navigate = useNavigate();
@@ -118,12 +119,12 @@ export default function AdminSidebar({ sidebarOpen }) {
       path: "/adminDiscountRules",
       color: "text-plum",
     },
-    {
+    ...(FEATURES.serviceCharge ? [{
       name: "Service Charge",
       icon: HandCoins,
       path: "/adminServiceCharge",
       color: "text-plum",
-    },
+    }] : []),
     {
       name: "Goods Entry",
       icon: Package,

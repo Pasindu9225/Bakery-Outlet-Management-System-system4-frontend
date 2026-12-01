@@ -11,6 +11,7 @@ import rawMaterialService from "../services/rawMaterialService";
 import axiosInstance from "../services/api";
 import { exportToExcel } from "../utils/exportToExcel";
 import Loader from "../component/Loader";
+import { FEATURES } from "../utils/features";
 
 // Suggests the next code in the same series as whatever's typed so far, e.g. typing "MD" against
 // existing codes MDK03/MFK09/SFB001/TR007 matches MDK03 (the only one starting with "MD") and
@@ -522,9 +523,11 @@ export default function AdminRawMaterials() {
                     minimumStockLevel: parseFloat(formData.minStockLevel) || 0,
                     isActive: formData.status === 'Active',
                     vatIncluded: formData.vatIncluded,
-                    isAddon: !!formData.isAddon,
-                    addonQty: formData.isAddon ? parseFloat(formData.addonQty) : null,
-                    addonPrice: formData.isAddon ? parseFloat(formData.addonPrice) : null,
+                    ...(FEATURES.addons ? {   // off = not sent (unchanged on the server)
+                        isAddon: !!formData.isAddon,
+                        addonQty: formData.isAddon ? parseFloat(formData.addonQty) : null,
+                        addonPrice: formData.isAddon ? parseFloat(formData.addonPrice) : null,
+                    } : {}),
                     unitCost: parseFloat(formData.unitCost) || 0,
                     packDetails: isPackUnit(formData.unit) ? [
                         {
@@ -1715,7 +1718,7 @@ export default function AdminRawMaterials() {
                             </div>
 
                             {/* Add-on (client 29 Nov): this material can be sold as an add-on on a product */}
-                            <div className="md:col-span-2">
+                            {FEATURES.addons && (<div className="md:col-span-2">
                                 <label className="flex items-start gap-3 p-4 bg-subtle rounded-lg border border-line cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -1766,7 +1769,7 @@ export default function AdminRawMaterials() {
                                         </div>
                                     </div>
                                 )}
-                            </div>
+                            </div>)}
 
                             {/* Stock Alert Info */}
                             {formData.currentStock && formData.minStockLevel &&

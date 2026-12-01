@@ -10,6 +10,7 @@ import ExcelImport from "../component/ExcelImport.jsx";
 import rawMaterialService from "../services/rawMaterialService";
 import { exportToExcel } from "../utils/exportToExcel";
 import Loader from "../component/Loader";
+import { FEATURES } from "../utils/features";
 
 // Suggests the next code in the same series as whatever's typed so far, e.g. typing "MD" against
 // existing codes MDK03/MFK09/SFB001/TR007 matches MDK03 (the only one starting with "MD") and
@@ -535,8 +536,8 @@ export default function AdminManageProducts() {
                     const payload = {
                         productName: formData.name,
                         productCode: formData.code,
-                        barcode: (formData.barcode || '').trim(),     // "" = no barcode
-                        addons: addonsPayload(),   // [] = none
+                        barcode: FEATURES.barcode ? (formData.barcode || '').trim() : undefined,     // "" = no barcode; off = not sent
+                        addons: FEATURES.addons ? addonsPayload() : undefined,   // [] = none; off = not sent
                         description: formData.description,
                         category: formData.category,
                         brand: formData.brand,
@@ -618,8 +619,8 @@ export default function AdminManageProducts() {
                     const payload = {
                         productName: formData.name,
                         productCode: formData.code,
-                        barcode: (formData.barcode || '').trim(),     // "" = no barcode
-                        addons: addonsPayload(),   // [] = none
+                        barcode: FEATURES.barcode ? (formData.barcode || '').trim() : undefined,     // "" = no barcode; off = not sent
+                        addons: FEATURES.addons ? addonsPayload() : undefined,   // [] = none; off = not sent
                         description: formData.description,
                         category: formData.category,
                         brand: formData.brand,
@@ -1738,7 +1739,7 @@ export default function AdminManageProducts() {
                                     </div>
 
                                     {/* Add-ons (client 29 Nov): which add-ons this product takes, and its price for each */}
-                                    <div className="md:col-span-2">
+                                    {FEATURES.addons && (<div className="md:col-span-2">
                                         <label className="flex items-center gap-3 cursor-pointer">
                                             <input
                                                 type="checkbox"
@@ -1784,10 +1785,10 @@ export default function AdminManageProducts() {
                                                 </div>
                                             )
                                         )}
-                                    </div>
+                                    </div>)}
 
                                     {/* Barcode (client 29 Nov): scan the item into the box; one per product; empty = none */}
-                                    <div>
+                                    {FEATURES.barcode && (<div>
                                         <label className="block text-[14px] font-[500] text-fg mb-1">
                                             Barcode
                                         </label>
@@ -1803,7 +1804,7 @@ export default function AdminManageProducts() {
                                             className="w-full px-4 py-2.5 border border-line rounded-md text-[14px] focus:outline-none focus:ring-2 focus:ring-brand-fg"
                                         />
                                         <p className="text-[12px] text-fg-secondary mt-1">Optional. The scanner presses Enter after the number; that does not save the form.</p>
-                                    </div>
+                                    </div>)}
 
                                     {/* Uber Price (owner 12 Nov): empty = the normal selling price */}
                                     <div>

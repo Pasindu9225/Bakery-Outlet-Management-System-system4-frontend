@@ -60,6 +60,7 @@ import { PosPrintout } from "../component/print/ThermalPrint";
 import WaiterBillingPopup from "./WaiterBillingPopup";
 import SaleSectionPicker from "../component/SaleSectionPicker";
 import SplitPayment, { splitMethods, startSplit, splitProblem, splitPayload, splitText } from "../component/SplitPayment";
+import { FEATURES } from "../utils/features";
 
 export default function POSSales() {
     const outlet = useOutletInfo(); // outlet name/address printed on bills
@@ -1076,7 +1077,7 @@ export default function POSSales() {
             toast.success(`No internet: bill ${offlineSale.clientRef} is saved on this computer and will be sent when the internet is back.`, { duration: 6000 });
             if (searchInputRef.current) searchInputRef.current.focus();
         };
-        if (!navigator.onLine) return saveOffline();
+        if (FEATURES.offline && !navigator.onLine) return saveOffline();
 
         try {
             const data = await posService.submitSale(saleData);
@@ -1169,7 +1170,7 @@ export default function POSSales() {
             }
         } catch (error) {
             console.error("Error saving sale:", error);
-            if (isNetworkError(error)) return saveOffline();   // the internet dropped on the way
+            if (FEATURES.offline && isNetworkError(error)) return saveOffline();   // the internet dropped on the way
             if (error.response?.status === 400 && error.response.data?.message?.includes("Opening balance must be declared")) {
                 toast.error("Opening balance must be declared before processing sales.");
                 navigate('/posDashboard');
@@ -1380,7 +1381,7 @@ export default function POSSales() {
                         <div className="lg:col-span-8 bg-surface rounded-lg shadow-sm border border-line p-4 flex flex-col">
 
                             {/* Offline counter billing (client 30 Nov) */}
-                            {(!offline.online || offline.waiting > 0 || offline.failed.length > 0) && (
+                            {((FEATURES.offline && !offline.online) || offline.waiting > 0 || offline.failed.length > 0) && (
                                 <div role="status" className={`mb-3 rounded-lg border px-3 py-2 text-[13px] ${!offline.online ? 'border-warning bg-warning/10 text-fg' : 'border-line bg-subtle text-fg'}`}>
                                     {!offline.online
                                         ? <p><span className="font-[600]">No internet.</span> Counter bills (cash or card) are saved on this computer and sent when the internet is back. Tables, waiters, loyalty, E-Bill, promo codes and Manager codes need the internet.</p>
@@ -1408,7 +1409,7 @@ export default function POSSales() {
                                     <input
                                         ref={searchInputRef}
                                         type="text"
-                                        placeholder="Search or scan: name, code, barcode, category number..."
+                                        placeholder={FEATURES.barcode ? "Search or scan: name, code, barcode, category number..." : "Search by name, code, or category number..."}
                                         value={searchQuery}
                                         onChange={(e) => {
                                             setSearchQuery(e.target.value);

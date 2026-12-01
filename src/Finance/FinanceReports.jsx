@@ -42,6 +42,7 @@ import FinanceNavBar from "../component/FinanceNavBar.jsx";
 import AdminNavBar from "../component/AdminNavBar.jsx";
 import AdminSidebar from "../component/AdminSidebar.jsx";
 import FinanceSideBar from "../component/FinanceSideBar.jsx";
+import { FEATURES } from "../utils/features";
 
 // ── Report catalog ──────────────────────────────────────────────────────
 //
@@ -75,7 +76,7 @@ const REPORT_CATEGORIES = [
             { label: "Sales by Product",        type: "byProduct" },
             { label: "Sales by Time Interval",  type: "byInterval" },
             { label: "Discounts & Returns",     type: "discountsReturns" },
-            { label: "Sales by Add-on",         type: "addons" },   // client 29 Nov
+            ...(FEATURES.addons ? [{ label: "Sales by Add-on", type: "addons" }] : []),   // client 29 Nov
         ],
     },
     {
@@ -758,7 +759,7 @@ Object.assign(DETAIL_COLUMNS, {
         ["actual", "Counted (Rs.)", "rs"], ["variance", "Excess / Short (Rs.)", "rs"], ["paid", "Card (Rs.)", "rs"],
         ["supplier", "Approved by"], ["reason", "Notes counted"], ["note", "Note"]],
     tables: [["date", "Date"], ["ref", "Bill"], ["product", "Table"], ["outlet", "Outlet"], ["employee", "Cashier"],
-        ["sales", "Bill total (Rs.)", "rs"], ["discounts", "Discount (Rs.)", "rs"], ["totalCost", "Service charge (Rs.)", "rs"],
+        ["sales", "Bill total (Rs.)", "rs"], ["discounts", "Discount (Rs.)", "rs"], ...(FEATURES.serviceCharge ? [["totalCost", "Service charge (Rs.)", "rs"]] : []),
         ["net", "Paid (Rs.)", "rs"], ["reason", "Payment"], ["note", "Remark"]],
     "sales:addons": [["product", "Add-on"], ["qty", "Qty sold", "num"], ["sales", "Sales (Rs.)", "rs"]],
     "staff:costReport": [["employee", "Staff"], ["qty", "Meals", "num"], ["sales", "Selling value (Rs.)", "rs"],

@@ -1,3 +1,5 @@
+// the functions themselves are tested with the feature on (it is switched off in utils/features.js)
+jest.mock("./features", () => ({ FEATURES: { barcode: true } }));
 import { scanReader, findByBarcode } from "./barcode";
 
 const typeAll = (read, text, start, gap) => {

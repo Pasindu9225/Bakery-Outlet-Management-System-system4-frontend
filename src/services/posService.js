@@ -1,5 +1,6 @@
 import axiosInstance from './api';
 import { saveCache, loadCache, isNetworkError } from '../utils/offline';
+import { FEATURES } from "../utils/features";
 
 const baseUrl = process.env.REACT_APP_BASE_URL;
 
@@ -94,10 +95,11 @@ const posService = {
             const response = await axiosInstance.get(`/api/pos/v1/today-production-items`, {
                 params: { outletId }
             });
-            saveCache(key, response.data);
-            return response.data;
+            const data = FEATURES.addons || !Array.isArray(response.data) ? response.data : response.data.map((i) => ({ ...i, addons: [] }));
+            saveCache(key, data);
+            return data;
         } catch (err) {
-            const saved = isNetworkError(err) ? loadCache(key) : null;
+            const saved = FEATURES.offline && isNetworkError(err) ? loadCache(key) : null;
             if (saved) return saved.data;
             throw err;
         }
@@ -109,7 +111,7 @@ const posService = {
             saveCache("paymentMethods", response.data);
             return response.data;
         } catch (err) {
-            const saved = isNetworkError(err) ? loadCache("paymentMethods") : null;
+            const saved = FEATURES.offline && isNetworkError(err) ? loadCache("paymentMethods") : null;
             if (saved) return saved.data;
             throw err;
         }

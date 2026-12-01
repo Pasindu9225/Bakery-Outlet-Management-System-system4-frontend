@@ -8,6 +8,7 @@ applySidebarPref(); // collapsed/expanded side menu, remembered per device
 import "./index.css";
 import axios from 'axios';
 import { keepLoginWhileActive } from "./utils/session";
+import { FEATURES } from "./utils/features";
 
 // Admin, Manager, Finance, Storekeeper: logged out after an hour without activity; others stay logged in
 keepLoginWhileActive();
@@ -125,8 +126,12 @@ axios.interceptors.response.use(
 );
 
 // Offline counter billing (client 30 Nov): the app opens after a refresh with no internet (built app only)
-if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator && FEATURES.offline) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/offline-sw.js").catch((e) => console.warn("Offline cache not started:", e)));
+} else if ("serviceWorker" in navigator) {
+    // switched off: a computer that has the offline cache drops it, so the POS always loads fresh from the server
+    navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
+    if (window.caches) caches.keys().then((keys) => keys.filter((k) => k.startsWith("bms-app")).forEach((k) => caches.delete(k))).catch(() => {});
 }
 
 const root = ReactDOM.createRoot(document.getElementById("root"));

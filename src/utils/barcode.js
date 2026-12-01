@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { FEATURES } from "./features";
 
 // A USB / Bluetooth barcode scanner acts as a keyboard: it types the number very fast and presses Enter.
 // A person types much slower, so keys less than MAX_GAP_MS apart ending in Enter are a scan.
@@ -25,7 +26,7 @@ export function scanReader() {
 /** The product with this barcode (one per product), or undefined. */
 export const findByBarcode = (products, code) => {
   const c = String(code || "").trim();
-  return c ? products.find((p) => p.barcode && p.barcode === c) : undefined;
+  return c && FEATURES.barcode ? products.find((p) => p.barcode && p.barcode === c) : undefined;
 };
 
 const isTyping = (el) =>
@@ -40,7 +41,7 @@ export function useBarcodeScanner(onScan, enabled = true) {
   const handler = useRef(onScan);
   handler.current = onScan;
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!enabled || !FEATURES.barcode) return undefined;
     const read = scanReader();
     const onKey = (e) => {
       if (isTyping(e.target)) return;

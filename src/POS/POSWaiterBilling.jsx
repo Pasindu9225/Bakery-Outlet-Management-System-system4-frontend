@@ -51,6 +51,7 @@ import posService from "../services/posService";
 import useOutletInfo from "../utils/useOutletInfo";
 import { PosPrintout } from "../component/print/ThermalPrint";
 import SaleSectionPicker from "../component/SaleSectionPicker";
+import { FEATURES } from "../utils/features";
 
 
 export default function POSWaiterBilling() {
@@ -941,7 +942,7 @@ export default function POSWaiterBilling() {
                                                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-fg-secondary" size={18} />
                                                     <input
                                                         type="text"
-                                                        placeholder="Search or scan: name, code, barcode..."
+                                                        placeholder={FEATURES.barcode ? "Search or scan: name, code, barcode..." : "Search products by name or code..."}
                                                         value={searchTerm}
                                                         onChange={(e) => setSearchTerm(e.target.value)}
                                                         onKeyDown={(e) => {

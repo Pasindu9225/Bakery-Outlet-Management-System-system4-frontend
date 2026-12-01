@@ -25,6 +25,7 @@ import { findByBarcode, useBarcodeScanner } from "../utils/barcode";
 import POSNavBar from "../component/POSNavBar.jsx";
 import POSSidebar from "../component/POSSidebar.jsx";
 import Loader from "../component/Loader.jsx";
+import { FEATURES } from "../utils/features";
 
 export default function POSGoodsEntry() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -878,7 +879,7 @@ export default function POSGoodsEntry() {
                       <input
                         type="text"
                         value={productQuery}
-                        placeholder="Type a product name or code, or scan its barcode..."
+                        placeholder={FEATURES.barcode ? "Type a product name or code, or scan its barcode..." : "Type a product name or code..."}
                         disabled={isConfirmed}
                         onKeyDown={(e) => {
                           const scanned = e.key === "Enter" && findByBarcode(productList, productQuery);
