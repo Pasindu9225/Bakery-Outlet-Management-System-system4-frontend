@@ -36,6 +36,7 @@ export default function POSSidebar({ sidebarOpen }) {
     // hidden (owner 11 Nov): no POS Dashboard - { name: 'Dashboard', icon: LayoutDashboard, path: '/posDashboard', color: 'text-brand-fg' },
     { name: 'Sales/Billing', icon: ShoppingCart, path: '/posSales', color: 'text-brand-fg' },
     { name: 'Table Management', icon: Users, path: '/posTableBilling', color: 'text-info' },
+    { name: 'Settlement', icon: Wallet, path: '/posSettlement', color: 'text-warning' },   // Pay Later bills (client 3 Dec)
     { name: 'Waiter Billing', icon: ClipboardList, path: '/posWaiterBilling', color: 'text-fg-secondary' },
     { name: 'Goods Entry', icon: Package, path: '/posGoodsEntry', color: 'text-success' },
     { name: 'Returns', icon: RotateCcw, path: '/posReturns', color: 'text-warning' },

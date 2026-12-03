@@ -54,6 +54,7 @@ import posService from "../services/posService";
 import toast from "react-hot-toast";
 import useOutletInfo from "../utils/useOutletInfo";
 import { PosPrintout } from "../component/print/ThermalPrint";
+import PayLaterPopup, { PayLaterButton } from "../component/PayLaterPopup";
 import SaleSectionPicker from "../component/SaleSectionPicker";
 import SplitPayment, { splitMethods, startSplit, splitProblem, splitPayload, splitText } from "../component/SplitPayment";
 import { FEATURES } from "../utils/features";
@@ -296,6 +297,8 @@ export default function POSTableBilling() {
     // Categories
     const [categoryFilter, setCategoryFilter] = useState('');
     const [paymentMethods, setPaymentMethods] = useState([]);
+    const [creditMethod, setCreditMethod] = useState(null);   // Pay Later bills use it (not in the method list)
+    const [payLaterOpen, setPayLaterOpen] = useState(false);
 
 
     // Initialize table orders
@@ -308,8 +311,10 @@ export default function POSTableBilling() {
         const fetchPaymentMethods = async () => {
             try {
                 const response = await axios.get(`/api/pos/v1/payment-methods`);
-                // pay later (Credit) needs a named customer, which this screen does not take
-                setPaymentMethods((response.data || []).map(m => ({ ...m, category: m.category || String(m.name || '').trim().toUpperCase().replace(/\s+/g, '_') })).filter(m => m.category !== 'CREDIT'));
+                // Credit is not a method in the list: it is the "Pay Later" button (client 3 Dec), which takes the customer
+                const all = (response.data || []).map(m => ({ ...m, category: m.category || String(m.name || '').trim().toUpperCase().replace(/\s+/g, '_') }));
+                setPaymentMethods(all.filter(m => m.category !== 'CREDIT'));
+                setCreditMethod(all.find(m => m.category === 'CREDIT') || null);
                 if (response.data.length > 0) {
                     setPaymentMethod(defaultPaymentMethodName(response.data)); // Cash first, not alphabetical
                 }
@@ -669,30 +674,32 @@ export default function POSTableBilling() {
     const eBillPhoneRef = useRef(null);   // set by Pay & Send E-Bill: the bill goes to this phone once paid
     // one payment at a time: a double click or a second Enter must not make a second bill
     const payingRef = useRef(false);
-    const processPayment = async () => {
+    const processPayment = async (pl = null) => {
         if (payingRef.current) return;
         payingRef.current = true;
         try {
-            return await processPaymentNow();
+            return await processPaymentNow(pl);
         } finally {
             payingRef.current = false;
         }
     };
-    const processPaymentNow = async () => {
+    // pl = Pay Later (client 3 Dec): { method, name, phone, managerCode } - the bill is saved unpaid for that customer
+    const processPaymentNow = async (pl = null) => {
+        const sm = pl ? false : splitMode;   // a Pay Later bill is never split
         if (!saleSection) {
             toast.error('Tick Club or Outlet for this bill.');
             return;
         }
-        if (splitMode) {
+        if (sm) {
             const problem = splitProblem(splitParts, paymentMethods, totalPayable, splitCashGiven);
             if (problem) {
                 toast.error(problem);
                 return;
             }
         }
-        let receivedAmount = splitMode ? totalPayable : (parseFloat(amountReceived) || 0);
+        let receivedAmount = sm ? totalPayable : (parseFloat(amountReceived) || 0);
 
-        const selectedMethod = paymentMethods.find(m => m.name.toUpperCase() === paymentMethod.toUpperCase()) || null;
+        const selectedMethod = pl ? pl.method : (paymentMethods.find(m => m.name.toUpperCase() === paymentMethod.toUpperCase()) || null);
         if (!selectedMethod) {
             toast.error('Please select a valid payment method');
             return;
@@ -700,12 +707,12 @@ export default function POSTableBilling() {
         const isStaffMeal = selectedMethod.category === 'STAFF_MEAL';
         const isFreeMeal = selectedMethod.category === 'FREE_MEAL' || isStaffMeal;   // both no charge
         // only cash is counted: card, transfer, PickMe, Uber pay the bill's total
-        if (!splitMode && selectedMethod.category !== 'CASH') receivedAmount = totalPayable;
-        if (!splitMode && selectedMethod.category === 'CARD' && !payRef.trim()) {
+        if (!sm && selectedMethod.category !== 'CASH') receivedAmount = totalPayable;
+        if (!sm && selectedMethod.category === 'CARD' && !payRef.trim()) {
             toast.error('Enter the card transaction reference');
             return;
         }
-        if (!splitMode && selectedMethod.category === 'CARD' && !/^\d{4}$/.test(cardLast4)) {
+        if (!sm && selectedMethod.category === 'CARD' && !/^\d{4}$/.test(cardLast4)) {
             toast.error('Enter the last 4 digits of the card');
             return;
         }
@@ -745,23 +752,24 @@ export default function POSTableBilling() {
                 saleSection: saleSection,
                 amountReceived: receivedAmount,
                 totalAmount: totalPayable,
-                managerCode: isFreeMeal ? (meal.approvalCode || '').trim() : (directDiscount > 0 ? direct.managerCode.trim() : null),
+                managerCode: pl ? pl.managerCode : (isFreeMeal ? (meal.approvalCode || '').trim() : (directDiscount > 0 ? direct.managerCode.trim() : null)),
                 addServiceCharge: serviceCharge > 0,   // the server adds the Admin's %
                 ...loyaltyRequest(loyalty),
-                payments: splitMode ? splitPayload(splitParts) : null,
-                paymentMethodId: splitMode ? Number(splitParts[0].methodId) : selectedMethod.paymentMethodId,
+                ...(pl ? { customerPhoneNumber: pl.phone, redeemPoints: false, otp: null } : {}),
+                payments: sm ? splitPayload(splitParts) : null,
+                paymentMethodId: sm ? Number(splitParts[0].methodId) : selectedMethod.paymentMethodId,
                 globalPromotionId: promoScope === 'TOTAL' ? appliedPromo?.id : null,
                 items: pricedOrder.map((item, i) => ({
                     dayProductionItemId: item.dayProductionItemId,
                     qty: item.qty,
                     unitPrice: item.unitPrice,
                     freeMealReason: isFreeMeal ? effectiveReason : null,
-                    bankTransferCode: !splitMode && selectedMethod.category === 'CARD' ? `${payRef.trim()} (card **** ${cardLast4})`
-                        : !splitMode && selectedMethod.category === 'BANK_TRANSFER' ? (payRef.trim() || null) : null,
+                    bankTransferCode: !sm && selectedMethod.category === 'CARD' ? `${payRef.trim()} (card **** ${cardLast4})`
+                        : !sm && selectedMethod.category === 'BANK_TRANSFER' ? (payRef.trim() || null) : null,
                     discountId: null,
                     manualDiscount: directShares[i],   // this line's share, like POS Sales
                     promotionId: (promoScope === 'EVERY' || (promoScope === 'SELECTED' && selectedPromoItems.includes(item.id))) ? appliedPromo?.id : null,
-                    paymentMethodId: splitMode ? Number(splitParts[0].methodId) : selectedMethod.paymentMethodId,
+                    paymentMethodId: sm ? Number(splitParts[0].methodId) : selectedMethod.paymentMethodId,
                     addons: addonPayload(item.addons)   // priced by the server from the product
                 }))
             };
@@ -775,7 +783,7 @@ export default function POSTableBilling() {
                 totalAmount: saleData.totalAmount || totalPayable
             });
 
-            const optionStr = `${paymentMethod || ''}`.toLowerCase();
+            const optionStr = pl ? '' : `${paymentMethod || ''}`.toLowerCase();
             const isUberOrPickMe = optionStr.includes('uber') || optionStr.includes('pickme') || optionStr.includes('picme');
 
             const printPayload = {
@@ -783,7 +791,8 @@ export default function POSTableBilling() {
                 transactionId: saleData.billNumber || saleData.billId || `BILL-${Date.now()}`,
                 waiterName: null,
                 cashierName: cashierInfo.name,
-                paymentMethod: splitMode ? splitText(splitParts, paymentMethods) : paymentMethod,
+                paymentMethod: pl ? 'Pay Later' : sm ? splitText(splitParts, paymentMethods) : paymentMethod,
+                payLater: pl ? { name: pl.name, phone: pl.phone } : null,
                 deliveryOption: 'Dine-In',
                 saleSection: saleSection,
                 items: pricedOrder.map(item => ({
@@ -797,9 +806,9 @@ export default function POSTableBilling() {
                 serviceChargePercent: serviceChargePercent,
                 finalTotal: saleData.totalAmount || totalPayable,
                 // cash bills: what the customer gave and the balance handed back
-                cardLast4: !splitMode && selectedMethod.category === 'CARD' ? cardLast4 : null,
-                cashGiven: !splitMode && selectedMethod.category === 'CASH' ? receivedAmount : 0,
-                change: !splitMode && selectedMethod.category === 'CASH' ? Math.max(0, receivedAmount - totalPayable) : 0,
+                cardLast4: !sm && selectedMethod.category === 'CARD' ? cardLast4 : null,
+                cashGiven: !sm && selectedMethod.category === 'CASH' ? receivedAmount : 0,
+                change: !sm && selectedMethod.category === 'CASH' ? Math.max(0, receivedAmount - totalPayable) : 0,
                 kotItems: [],   // printed at Add to Order (owner 17 Nov)
                 isUberOrPickMe: isUberOrPickMe
             };
@@ -838,9 +847,11 @@ export default function POSTableBilling() {
             setPaymentMethod(defaultPaymentMethodName(paymentMethods));
             setShowBillModal(false);
             setShowSuccessModal(true);
+            if (pl) toast.success(`Saved as Pay Later for ${pl.name}. Settle it in POS Settlement.`);
+            return true;
         } catch (error) {
             console.error("Error processing payment:", error);
-            toast.error("Failed to process payment. Please try again.");
+            toast.error(friendlyError(error, "Failed to process payment. Please try again."));
         }
     };
     const handlePrintReceipt = async () => {
@@ -1941,6 +1952,17 @@ export default function POSTableBilling() {
                             </div>
                             <div className="mt-3">
                                 <EBillPayButton onPay={(phone) => { eBillPhoneRef.current = phone; processPayment(); }} />
+                                {creditMethod && <div className="mt-3"><PayLaterButton onClick={() => setPayLaterOpen(true)} /></div>}
+                                {payLaterOpen && (
+                                    <PayLaterPopup
+                                        total={totalPayable}
+                                        onClose={() => setPayLaterOpen(false)}
+                                        onProceed={async (c) => {
+                                            eBillPhoneRef.current = null;
+                                            if (await processPayment({ ...c, method: creditMethod })) setPayLaterOpen(false);
+                                        }}
+                                    />
+                                )}
                             </div>
 
                         </div>

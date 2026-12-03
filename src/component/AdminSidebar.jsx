@@ -141,6 +141,7 @@ export default function AdminSidebar({ sidebarOpen }) {
      // no Manager in the individual POS: the Admin's code approves discounts, refunds, cash outs (as S1)
      { name: 'Verification Code', icon: ShieldCheck, path: '/adminVerificationCodes', color: 'text-fg-secondary' },
      { name: 'Cash Out Report', icon: Wallet, path: '/adminCashOutReport', color: 'text-fg-secondary' },
+     { name: 'Pay Later Report', icon: Wallet, path: '/adminPayLaterReport', color: 'text-fg-secondary' },   // client 3 Dec
   ];
 
   return (

@@ -5,6 +5,7 @@ import { withAddons, addonPayload } from "../utils/addons";
 import AddonPicker from "../component/AddonPicker";
 import { LoyaltyBox, EMPTY_LOYALTY, loyaltyRedemption, loyaltyRequest } from "../component/BillExtras";
 import EBillPayButton from "../component/EBillPayButton";
+import PayLaterPopup, { PayLaterButton } from "../component/PayLaterPopup";
 import { tileColor } from "../utils/tileColors";
 import MealDetails, { EMPTY_MEAL, mealReason } from "../component/MealDetails";
 import { isMobile, posBill, sendEBill } from "../utils/eBill";
@@ -152,6 +153,7 @@ export default function POSSales() {
     const [products, setProducts] = useState([]);
     const [availablePaymentMethods, setAvailablePaymentMethods] = useState([]);
     const [paymentMethodId, setPaymentMethodId] = useState(null);
+    const [payLaterOpen, setPayLaterOpen] = useState(false);   // Pay Later popup (client 3 Dec)
     const [productionCenters, setProductionCenters] = useState([]);
     const [selectedPcs, setSelectedPcs] = useState({}); // { cartItemId: pcId }
     const [kotSentMap, setKotSentMap] = useState({}); // { cartItemId: true }
@@ -762,6 +764,7 @@ export default function POSSales() {
     const redemptionDiscount = (customer && redeemPoints && otpVerified) ? Math.min(1000.00, Math.max(0, subtotal - totalDiscount)) : 0.00;
     const total = subtotal - totalDiscount - redemptionDiscount;
 
+    const creditMethod = availablePaymentMethods.find(m => m.category === 'CREDIT') || null;   // Pay Later bills use it
     const selectedPaymentMethodObj = availablePaymentMethods.find(m => m.paymentMethodId === paymentMethodId) || {};
     const isFreeMeal = selectedPaymentMethodObj.category === 'FREE_MEAL';
     const isStaffMeal = selectedPaymentMethodObj.category === 'STAFF_MEAL';
@@ -902,16 +905,18 @@ export default function POSSales() {
     // Process payment
     // one payment at a time: a double click or a second Enter must not make a second bill
     const payingRef = useRef(false);
-    const processPayment = async (shouldPrint = false) => {
+    const processPayment = async (shouldPrint = false, pl = null) => {
         if (payingRef.current) return;
         payingRef.current = true;
         try {
-            return await processPaymentNow(shouldPrint);
+            return await processPaymentNow(shouldPrint, pl);
         } finally {
             payingRef.current = false;
         }
     };
-    const processPaymentNow = async (shouldPrint = false) => {
+    // pl = Pay Later (client 3 Dec): { method, name, phone, managerCode } - the bill is saved unpaid for that customer
+    const processPaymentNow = async (shouldPrint = false, pl = null) => {
+        const sm = pl ? false : splitMode;   // a Pay Later bill is never split
         if (!saleSection) {
             toast.error('Tick Club or Outlet for this bill.');
             return;
@@ -922,19 +927,19 @@ export default function POSSales() {
             toast.error(`${appOnly.name} is sold only on Uber / PickMe: choose Uber or PickMe in More.`);
             return;
         }
-        if (splitMode) {
+        if (sm) {
             const problem = splitProblem(splitParts, availablePaymentMethods, total, splitCashGiven);
             if (problem) {
                 toast.error(problem);
                 return;
             }
         }
-        if (!paymentMethod || !paymentMethodId) {
+        if (!pl && (!paymentMethod || !paymentMethodId)) {
             toast.error('Please select a valid payment method');
             return;
         }
 
-        const selectedMethodObj = availablePaymentMethods.find(m => m.paymentMethodId === paymentMethodId) || null;
+        const selectedMethodObj = pl ? pl.method : (availablePaymentMethods.find(m => m.paymentMethodId === paymentMethodId) || null);
         if (!selectedMethodObj) {
             toast.error('Payment method configuration mismatch. Please select again.');
             return;
@@ -943,21 +948,21 @@ export default function POSSales() {
         const isStaffMeal = selectedMethodObj.category === 'STAFF_MEAL';
 
         // Validation based on payment method
-        if (!splitMode && paymentMethod === 'cash' && (!isFreeMeal) && (!cashReceived || parseFloat(cashReceived) < total)) {
+        if (!pl && !sm && paymentMethod === 'cash' && (!isFreeMeal) && (!cashReceived || parseFloat(cashReceived) < total)) {
             toast.error('Please enter valid cash amount');
             return;
         }
 
-        if (!splitMode && paymentMethod === 'card' && !cardRef.trim()) {
+        if (!pl && !sm && paymentMethod === 'card' && !cardRef.trim()) {
             toast.error('Please enter card transaction reference');
             return;
         }
-        if (!splitMode && paymentMethod === 'card' && !/^\d{4}$/.test(cardLast4)) {
+        if (!pl && !sm && paymentMethod === 'card' && !/^\d{4}$/.test(cardLast4)) {
             toast.error('Enter the last 4 digits of the card');
             return;
         }
 
-        if (!splitMode && paymentMethod === 'bank' && (!bankName.trim() || !bankRef.trim())) {
+        if (!pl && !sm && paymentMethod === 'bank' && (!bankName.trim() || !bankRef.trim())) {
             toast.error('Please enter bank details');
             return;
         }
@@ -996,23 +1001,23 @@ export default function POSSales() {
             outletId: outletId ? parseInt(outletId) : 1,
             globalPromotionId: null, // Global promo not currently used in this UI flow
             deliveryOption: deliveryOption,
-            customerPhoneNumber: customer ? customer.contactNumber : null,
-            redeemPoints: redeemPoints && otpVerified,
-            otp: otpVerified ? otp : null,
+            customerPhoneNumber: pl ? pl.phone : (customer ? customer.contactNumber : null),
+            redeemPoints: !pl && redeemPoints && otpVerified,
+            otp: !pl && otpVerified ? otp : null,
             invoicePrinted: shouldPrint,
             saleSection: saleSection,
-            payments: splitMode ? splitPayload(splitParts) : null,
-            managerCode: isFreeMeal ? (meal.approvalCode || '').trim() : (directDiscount > 0 ? directManagerCode.trim() : null),
+            payments: sm ? splitPayload(splitParts) : null,
+            managerCode: pl ? pl.managerCode : (isFreeMeal ? (meal.approvalCode || '').trim() : (directDiscount > 0 ? directManagerCode.trim() : null)),
             items: cart.map((item, i) => ({
                 dayProductionItemId: item.dayProductionItemId,
                 qty: item.quantity,
                 unitPrice: linePrice(item),
-                paymentMethodId: splitMode ? Number(splitParts[0].methodId) : paymentMethodId, // split: the parts are in payments
+                paymentMethodId: pl ? pl.method.paymentMethodId : sm ? Number(splitParts[0].methodId) : paymentMethodId, // split: the parts are in payments
                 promotionId: appliedPromo?.id || null,
                 discountId: appliedDiscountsMeta[item.lineId]?.discountId || null,
                 manualDiscount: directShares[i],
                 freeMealReason: (isFreeMeal || isStaffMeal) ? effectiveReason : null,
-                bankTransferCode: splitMode ? null : ((paymentMethod === 'bank' || paymentMethod === 'bank transfer') ? bankRef : (paymentMethod === 'card' ? `${cardRef.trim()} (card **** ${cardLast4})` : null)),
+                bankTransferCode: sm || pl ? null : ((paymentMethod === 'bank' || paymentMethod === 'bank transfer') ? bankRef : (paymentMethod === 'card' ? `${cardRef.trim()} (card **** ${cardLast4})` : null)),
                 specialInstructions: item.specialInstructions || "",
                 addons: addonPayload(item.addons)   // the server prices them from the product
             }))
@@ -1025,7 +1030,7 @@ export default function POSSales() {
             const blocked = [
                 (isFreeMeal || isStaffMeal) && 'a free or staff meal',
                 selectedMethodObj.category === 'CREDIT' && 'pay later (credit)',
-                splitMode && 'a split payment',
+                sm && 'a split payment',
                 directDiscount > 0 && "a Manager's discount",
                 appliedPromo && 'a promo code',
                 (customer || redeemPoints) && 'loyalty points',
@@ -1115,11 +1120,12 @@ export default function POSSales() {
                 subTotal: subtotal,
                 discount: totalDiscount,
                 finalTotal: data.data?.totalAmount ?? total,
-                paymentMethod: splitMode ? splitText(splitParts, availablePaymentMethods) : selectedMethodObj.name,
-                cardLast4: !splitMode && paymentMethod === 'card' ? cardLast4 : null,
-                cardRef: !splitMode && paymentMethod === 'card' ? cardRef.trim() : null,
-                cashGiven: !splitMode && paymentMethod === 'cash' ? (parseFloat(cashReceived) || 0) : 0,
-                change: !splitMode && paymentMethod === 'cash' ? calculateChange() : 0,
+                paymentMethod: pl ? 'Pay Later' : sm ? splitText(splitParts, availablePaymentMethods) : selectedMethodObj.name,
+                payLater: pl ? { name: pl.name, phone: pl.phone } : null,
+                cardLast4: !sm && paymentMethod === 'card' ? cardLast4 : null,
+                cardRef: !sm && paymentMethod === 'card' ? cardRef.trim() : null,
+                cashGiven: !pl && !sm && paymentMethod === 'cash' ? (parseFloat(cashReceived) || 0) : 0,
+                change: !pl && !sm && paymentMethod === 'cash' ? calculateChange() : 0,
                 kotItems: kotItems,
                 printBill: shouldPrint,
                 isUberOrPickMe: isUberOrPickMe,
@@ -1163,11 +1169,12 @@ export default function POSSales() {
                 successMsg += `\n\nGenerated KOT Numbers:\n${kotNumbers.join(', ')}`;
             }
 
-            toast.success(successMsg, { duration: 5000 });
+            toast.success(pl ? `Saved as Pay Later for ${pl.name}. Settle it in POS Settlement.\nTransaction ID: ${transactionId}` : successMsg, { duration: 5000 });
 
             if (searchInputRef.current) {
                 searchInputRef.current.focus();
             }
+            return true;
         } catch (error) {
             console.error("Error saving sale:", error);
             if (FEATURES.offline && isNetworkError(error)) return saveOffline();   // the internet dropped on the way
@@ -1919,9 +1926,7 @@ export default function POSSales() {
                                                         {availablePaymentMethods
                                                             .filter(method => {
                                                                 const isCreditCategory = method.category === 'CREDIT' || method.name.toUpperCase().includes('CREDIT');
-                                                                if (isCreditCategory) {
-                                                                    return customer && customer.isCreditAllowed;
-                                                                }
+                                                                if (isCreditCategory) return false;   // Credit is the "Pay Later" button (client 3 Dec)
                                                                 return true;
                                                             })
                                                             .map((method) => {
@@ -2371,6 +2376,21 @@ export default function POSSales() {
                                             onPay={(phone) => { eBillPhoneRef.current = phone; processPayment(false); }}
                                         />
                                     </div>
+                                    {creditMethod && (
+                                        <div className="mt-3">
+                                            <PayLaterButton onClick={() => setPayLaterOpen(true)} />
+                                        </div>
+                                    )}
+                                    {payLaterOpen && (
+                                        <PayLaterPopup
+                                            total={total}
+                                            onClose={() => setPayLaterOpen(false)}
+                                            onProceed={async (c) => {
+                                                eBillPhoneRef.current = null;
+                                                if (await processPayment(true, { ...c, method: creditMethod })) setPayLaterOpen(false);
+                                            }}
+                                        />
+                                    )}
                                     <ButtonHint show={isFreeMeal && !mealReason('free', meal)}>
                                         Enter who requested the free meal, the reason and the approval code to finish.
                                     </ButtonHint>

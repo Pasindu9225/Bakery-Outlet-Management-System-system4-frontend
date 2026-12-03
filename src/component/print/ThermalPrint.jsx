@@ -308,6 +308,7 @@ export function PosPrintout({ printData, outlet = {}, id = "print-receipt" }) {
   const date = `${pad(now.getDate())}-${pad(now.getMonth() + 1)}-${now.getFullYear()}`;
   const time = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
   const proforma = printData.type === "PROFORMA";
+  const payLater = printData.payLater;   // Pay Later (client 3 Dec): { name, phone } of the customer who owes it
   const copies = printData.printBill === false ? [] : printData.isUberOrPickMe ? ["CUSTOMER COPY", "DELIVERY COPY"] : [null];
   // one slip per kitchen: two dishes for the same kitchen come out on one KOT
   const kotGroups = Object.values((printData.kotItems || []).reduce((groups, item) => {
@@ -319,7 +320,7 @@ export function PosPrintout({ printData, outlet = {}, id = "print-receipt" }) {
     ...copies.map((copy) => (
       <BillSlip
         outlet={outlet}
-        title={proforma ? "PROFORMA INVOICE (UNPAID)" : copy}
+        title={proforma ? "PROFORMA INVOICE (UNPAID)" : payLater ? "INVOICE - PAY LATER" : copy}
         info={[
           ["Order", printData.deliveryOption],
           ["Table", printData.tableName],
@@ -328,14 +329,17 @@ export function PosPrintout({ printData, outlet = {}, id = "print-receipt" }) {
           ["Cashier", printData.cashierName],
           ["Served by", printData.waiterName || printData.cashierName],
           ["Payment", printData.paymentMethod],
+          ["Customer", payLater ? payLater.name : null],
+          ["Phone", payLater ? payLater.phone : null],
           ["Bill for", printData.saleSection === "CLUB" ? "Club" : printData.saleSection === "OUTLET" ? "Outlet" : null],
           ["Card", printData.cardLast4 ? `**** ${printData.cardLast4}` : null],
           ["Card Ref", printData.cardRef],
         ]}
         sections={[{ items: lineItems(printData.items) }]}
         amountLabel="Amount"
-        totals={posTotals(printData)}
-        footer={proforma ? ["THIS IS A PROFORMA INVOICE.", "PLEASE SETTLE AT CASHIER TO GET THE INVOICE."] : ["Thank you", "Visit Again"]}
+        totals={payLater ? [...posTotals(printData), { label: "Amount owed:", value: printData.finalTotal, bold: true, rule: true }] : posTotals(printData)}
+        footer={proforma ? ["THIS IS A PROFORMA INVOICE.", "PLEASE SETTLE AT CASHIER TO GET THE INVOICE."]
+          : payLater ? ["*** PAY LATER - NOT PAID ***", "Customer signature: ....................", "Thank you", "Visit Again"] : ["Thank you", "Visit Again"]}
         credit={!proforma}
       />
     )),
@@ -360,6 +364,35 @@ export function PosPrintout({ printData, outlet = {}, id = "print-receipt" }) {
   return (
     <PrintArea id={id}>
       {slips.map((slip, i) => (i === 0 ? <div key={i}>{slip}</div> : <PageBreak key={i}>{slip}</PageBreak>))}
+    </PrintArea>
+  );
+}
+
+/** Receipt for a payment against a Pay Later bill (client 3 Dec). p = { saleId, customerName, customerPhone, method,
+ *  reference, cashierName, total, paidBefore, amount, balance } */
+export function PayLaterReceipt({ p, outlet = {}, id = "print-paylater" }) {
+  return (
+    <PrintArea id={id}>
+      <BillSlip
+        outlet={outlet}
+        title="PAY LATER - PAYMENT RECEIPT"
+        info={[
+          ["Date", printedAt()],
+          ["Bill ID", p.saleId],
+          ["Customer", p.customerName],
+          ["Phone", p.customerPhone],
+          ["Cashier", p.cashierName],
+          ["Payment", p.method],
+          ["Reference", p.reference],
+        ]}
+        totals={[
+          { label: "Bill total:", value: p.total },
+          { label: "Paid before:", value: p.paidBefore },
+          { label: "Paid now:", value: p.amount, bold: true },
+          { label: "Balance owed:", value: p.balance, bold: true, rule: true },
+        ]}
+        footer={[p.balance > 0 ? "PART PAYMENT - BALANCE STILL OWED" : "BILL FULLY SETTLED", "THANK YOU!"]}
+      />
     </PrintArea>
   );
 }

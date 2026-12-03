@@ -717,6 +717,10 @@ export default function POSDayEnd() {
                                     {(dayEndSummary?.totalCashOuts || 0) > 0 && (
                                         <span className="ml-2 text-warning">(after cash outs of Rs. {Number(dayEndSummary.totalCashOuts).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</span>
                                     )}
+                                    {/* Pay Later (client 3 Dec): money taken today for earlier unpaid bills is in this total */}
+                                    {(dayEndSummary?.payLaterSettlements || 0) > 0 && (
+                                        <span className="ml-2 text-brand-fg">(includes Pay Later settlements of Rs. {Number(dayEndSummary.payLaterSettlements).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, cash Rs. {Number(dayEndSummary.payLaterCash || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</span>
+                                    )}
                                 </span>
                             </div>
 

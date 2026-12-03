@@ -45,6 +45,8 @@ const ManagerPromoCodes = lazy(() => import("./Manager/ManagerPromoCodes"));
 const ManagerInformationBase = lazy(() => import("./Manager/ManagerInformationBase"));
 const ManagerIouApprovals = lazy(() => import("./Manager/ManagerIouApprovals"));
 const CustomerManagement = lazy(() => import("./component/CustomerManagement"));
+const POSSettlement = lazy(() => import("./POS/POSSettlement"));   // Pay Later bills (client 3 Dec)
+const AdminPayLaterReport = lazy(() => import("./Admin/AdminPayLaterReport"));
 const StorekeeperDashboard = lazy(() => import("./Storekeeper/StorekeeperDashboard"));
 const StorekeeperManagerRequests = lazy(() => import("./Storekeeper/StorekeeperManagerRequests"));
 const StorekeeperViewStore = lazy(() => import("./Storekeeper/StorekeeperViewStore"));
@@ -352,6 +354,14 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/posSettlement"
+          element={
+            <ProtectedRoute allowedRoles={["8"]}>
+              <POSSettlement />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Manager Routes (role '10') */}
         <Route
@@ -588,6 +598,14 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={["1"]}>
               <AdminGenerateReports />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/adminPayLaterReport"
+          element={
+            <ProtectedRoute allowedRoles={["1"]}>
+              <AdminPayLaterReport />
             </ProtectedRoute>
           }
         />
