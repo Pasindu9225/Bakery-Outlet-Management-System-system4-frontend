@@ -266,7 +266,7 @@ export default function StorekeeperStockAdjustments() {
 
     const systemQty = batch.quantity;
     const rawDiff = physicalQty - systemQty;
-    const adjustmentQty = Number(rawDiff.toFixed(4));
+    const adjustmentQty = Number(rawDiff.toFixed(5)); // backend keeps 5 dp; 4 turned 0.00004 left-overs into "No Change"
     const adjustmentType =
       adjustmentQty > 0 ? "Gain" : adjustmentQty < 0 ? "Loss" : "No Change";
 
