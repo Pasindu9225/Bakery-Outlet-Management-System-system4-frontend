@@ -21,6 +21,7 @@ import { KpiCard, KpiGrid, num, useDashboard } from "../component/dashboard/Dash
 import ReportWastageModal from "../component/ReportWastageModal.jsx";
 import ExpiryTag from "../component/ExpiryTag.jsx";
 import MpcIouTab from "./MpcIouTab.jsx";
+import MpcMissionPlusTab from "./MpcMissionPlusTab.jsx";
 
 const BASE_URL = getApiBaseUrl();
 
@@ -91,11 +92,19 @@ export default function MPCWorkerDashboard() {
       .then((products) => {
         const list = Array.isArray(products) ? products : [];
         const kotOnly = list.filter((p) => p.isKotEnabled === true || p.kotEnabled === true);
-        setKotProducts((kotOnly.length > 0 ? kotOnly : list).map((p) => ({
+        const dishes = (kotOnly.length > 0 ? kotOnly : list).map((p) => ({
           id: p.id,
           name: p.productName || p.name || `Product ${p.id}`,
           code: p.productCode || p.code || `PROD-${p.id}`,
-        })));
+        }));
+        setKotProducts(dishes);
+        // materials can also be ordered for a mission plus this MPC makes (owner 17 Dec)
+        fetch(`${BASE_URL}/api/v1/worker/mpc-store/mission-plus`, { headers: authHeaders })
+          .then((r) => (r.ok ? r.json() : []))
+          .then((mps) => setKotProducts([...dishes, ...(Array.isArray(mps) ? mps : [])
+            .filter((m) => !dishes.some((d) => d.id === m.productId))
+            .map((m) => ({ id: m.productId, name: `${m.name} (mission plus)`, code: "MP" }))]))
+          .catch(() => {});
       })
       .catch(() => setKotProducts([]));
   }, [token]);
@@ -228,7 +237,7 @@ export default function MPCWorkerDashboard() {
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
           activeSection={{ requestMaterials: "Production Plan & Request", deliveries: "Deliveries & Acceptance",
-            storeInventory: "MPC Store Inventory", kots: "Kitchen Orders (KOT)", iou: "IOU", iouGrn: "IOU GRN" }[activeTab] || "MPC Dashboard"}
+            storeInventory: "MPC Store Inventory", missionPlus: "Make Mission Plus", kots: "Kitchen Orders (KOT)", iou: "IOU", iouGrn: "IOU GRN" }[activeTab] || "MPC Dashboard"}
         />
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
           {/* Header */}
@@ -429,6 +438,7 @@ export default function MPCWorkerDashboard() {
             </div>
           )}
 
+          {activeTab === "missionPlus" && <MpcMissionPlusTab onMade={fetchStore} />}
           {activeTab === "iou" && <MpcIouTab mode="create" />}
           {activeTab === "iouGrn" && <MpcIouTab mode="grn" onReceived={fetchStore} />}
 
@@ -462,7 +472,7 @@ export default function MPCWorkerDashboard() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                     {store.items.filter((i) => !stockQuery.trim() || (i.rawMaterialName || "").toLowerCase().includes(stockQuery.trim().toLowerCase())).map((item) => (
                       <div key={item.id ?? item.materialKey} className="border border-line rounded-lg p-4 bg-subtle">
-                        <p className="text-[12px] text-fg-secondary">Raw Material</p>
+                        <p className="text-[12px] text-fg-secondary">{item.productId ? "Mission Plus" : "Raw Material"}</p>
                         <p className="text-[15px] font-[600] text-fg mb-1">{item.rawMaterialName}</p>
                         {/* nothing left must not look "good": muted number + an Out of stock label */}
                         <p className={`text-[20px] font-[700] ${Number(item.qty) > 0 ? "text-success" : "text-fg-muted"}`}>

@@ -10,6 +10,7 @@ import {
   Wallet,
   PackageCheck,
   LogOut,
+  CookingPot,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { performLogout, getRoleName } from "../utils/auth";
@@ -41,6 +42,13 @@ export default function MPCWorkerSidebar({
       icon: Package,
       badge: issuedCount,
       color: "text-warning",
+    },
+    // owner 17 Dec: the MPC makes mission plus (semi-finished) and records wastage
+    {
+      id: "missionPlus",
+      name: "Make Mission Plus",
+      icon: CookingPot,
+      color: "text-plum",
     },
     {
       id: "storeInventory",
