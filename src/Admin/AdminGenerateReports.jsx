@@ -36,6 +36,7 @@ export default function AdminGenerateReports() {
 
     const [fetchedReportData, setFetchedReportData] = useState([]);
     const latestRequest = useRef(0);   // only the newest report request may fill the table
+    const [actualGp, setActualGp] = useState(null);
     const [outlets, setOutlets] = useState(['All Outlets']);
     const [categories, setCategories] = useState(['All Categories']);
     const [employees, setEmployees] = useState(['All Employees']);
@@ -101,9 +102,16 @@ export default function AdminGenerateReports() {
                 }
             });
             if (request === latestRequest.current) setFetchedReportData(response.data);
+            // Stock Report: also the actual GP for the chosen dates
+            const gp = reportType === 'Stock'
+                ? (await axiosInstance.get(`/api/admin/dashboard/reports/actual-gp`, {
+                    params: { dateFrom: dateFrom || undefined, dateTo: dateTo || undefined }
+                }).catch(() => ({ data: null }))).data
+                : null;
+            if (request === latestRequest.current) setActualGp(gp);
         } catch (error) {
             console.error("Error generating report:", error);
-            if (request === latestRequest.current) setFetchedReportData([]);
+            if (request === latestRequest.current) { setFetchedReportData([]); setActualGp(null); }
         }
     };
 
@@ -585,6 +593,36 @@ export default function AdminGenerateReports() {
                                     </h3>
                                 </div>
                             ))}
+                        </div>
+                    )}
+
+                    {/* Actual GP (Stock Report): sales - (opening stock + purchases - closing stock) */}
+                    {reportGenerated && actualGp && (
+                        <div className="bg-surface rounded-lg shadow-sm border border-line p-6 mb-6">
+                            <h3 className="text-[16px] font-[600] text-fg">Actual GP</h3>
+                            <p className="text-[13px] text-fg-secondary mb-4">
+                                {actualGp.from} to {actualGp.to} · all outlets · materials used = opening main store stock + purchases − closing stock
+                            </p>
+                            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+                                {[
+                                    ['Opening Stock', actualGp.openingStock],
+                                    ['+ Purchases', actualGp.purchases],
+                                    ['− Closing Stock', actualGp.closingStock],
+                                    ['= Materials Used', actualGp.materialsUsed],
+                                    ['Sales', actualGp.sales],
+                                    ['Actual GP', actualGp.actualGp],
+                                ].map(([label, v]) => (
+                                    <div key={label}>
+                                        <p className="text-[13px] text-fg-secondary">{label}</p>
+                                        <p className="text-[16px] font-[600] text-fg">{v == null ? '—' : `Rs. ${Number(v).toLocaleString()}`}</p>
+                                    </div>
+                                ))}
+                                <div>
+                                    <p className="text-[13px] text-fg-secondary">GP %</p>
+                                    <p className="text-[16px] font-[600] text-fg">{actualGp.gpPercent == null ? '—' : `${actualGp.gpPercent}%`}</p>
+                                </div>
+                            </div>
+                            {actualGp.missing && <p className="text-[13px] text-fg-secondary mt-4">{actualGp.missing}</p>}
                         </div>
                     )}
 
