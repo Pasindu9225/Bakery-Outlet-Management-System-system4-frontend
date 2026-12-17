@@ -58,6 +58,8 @@ export default function StorekeeperManagerRequests() {
   const [issuedQtyByMaterial, setIssuedQtyByMaterial] = useState({});
   // Each centre store's materials: in store, held for other plans in progress there, free to use for this plan
   const [centreStoreStock, setCentreStoreStock] = useState([]);
+  // Per-centre cost worked out like the Manager's Material Requirement Bill (FIFO), so both screens agree
+  const [centreCosts, setCentreCosts] = useState({});
 
   // Manager requests from backend
   const [managerRequests, setManagerRequests] = useState([]);
@@ -200,6 +202,12 @@ export default function StorekeeperManagerRequests() {
       console.error("Could not load centre store stock; issuing full quantities:", err);
     }
     setCentreStoreStock(stockRows);
+    setCentreCosts({});
+    fetch(`${process.env.REACT_APP_BASE_URL}/STK/v1/approved-plans/${request.planId}/centre-costs`,
+      { headers: localStorage.getItem("authToken") ? { Authorization: `Bearer ${localStorage.getItem("authToken")}` } : {} })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((costs) => setCentreCosts(costs || {}))
+      .catch(() => setCentreCosts({}));
     // Pre-fill issued quantities from the required quantities across all centers
     const initialIssuedQtys = {};
     const centerNames = productionCenters.map(c => c.centerName);
@@ -1367,7 +1375,7 @@ export default function StorekeeperManagerRequests() {
             </span>
             <span className="text-[18px] font-[700] text-success">
               Rs.
-              {(
+              {(centreCosts[centerName] != null ? Number(centreCosts[centerName]) : 
                 rawMaterials.length > 0
                   ? rawMaterials.reduce((sum, m) => sum + (Number(m.totalCost) || ((Number(m.quantity) || 0) * (Number(m.unitCost) || 0)) || 0), 0)
                   : products.reduce((sum, p) => sum + (Number(p.totalCost) || 0), 0)
@@ -1901,7 +1909,9 @@ export default function StorekeeperManagerRequests() {
                   </p>
                   <p className="text-[14px] font-[600] text-success">
                     Rs.{" "}
-                    {Number(selectedRequest.totalEstimatedCost || 0).toFixed(2)}
+                    {(Object.keys(centreCosts).length
+                      ? Object.values(centreCosts).reduce((a, b) => a + Number(b || 0), 0)
+                      : Number(selectedRequest.totalEstimatedCost || 0)).toFixed(2)}
                   </p>
                 </div>
                 <div>
