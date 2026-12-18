@@ -3,8 +3,10 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { ThemeProvider } from "./context/ThemeContext";
 import { applySidebarPref } from "./utils/sidebarPref";
+import { closePopupsOnBackdropClick } from "./utils/closeOnBackdrop";
 
 applySidebarPref(); // collapsed/expanded side menu, remembered per device
+closePopupsOnBackdropClick(); // click outside a popup = its Close button
 import "./index.css";
 import axios from 'axios';
 import { keepLoginWhileActive } from "./utils/session";
