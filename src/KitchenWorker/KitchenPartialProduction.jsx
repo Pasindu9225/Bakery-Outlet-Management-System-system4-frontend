@@ -475,7 +475,9 @@ export default function KitchenPartialProduction() {
       });
       if (!res.ok) {
         const err = await res.text();
-        throw new Error(err || "Failed to submit batch");
+        let message;
+        try { message = JSON.parse(err).message; } catch { /* plain text reply */ }
+        throw new Error(message || err || "Failed to submit batch");
       }
       await fetchItemProgress(selectedItemId);
       await fetchPlans();
