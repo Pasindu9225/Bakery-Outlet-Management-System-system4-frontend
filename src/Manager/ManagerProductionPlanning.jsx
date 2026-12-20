@@ -23,6 +23,7 @@ import ManagerNavBar from "../component/ManagerNavBar.jsx";
 import ManagerSidebar from "../component/ManagerSidebar.jsx";
 import { companyInfo, escapeHtml } from "../utils/companyInfo";
 import { soundsLike } from "../utils/productSearch";
+import { usePackSizes, packContents } from "../utils/packSize";
 
 // Add Product Modal (module level: declared inside the page it was re-created on every render, resetting its fields)
 const AddProductModal = ({ availableProducts, productsLoading, currentPlan, setCurrentPlan, productionCenterList, productTypes, isExecutionMode, setShowAddProductModal, showNotification }) => {
@@ -496,6 +497,9 @@ const AddProductModal = ({ availableProducts, productsLoading, currentPlan, setC
 };
 
 export default function ManagerProductionPlanning() {
+  const packIndex = usePackSizes();
+  // pack items also say what they hold, e.g. "1.9 pack (950 g)"
+  const packOf = (qty, m) => packContents(packIndex, qty, m.unitOfMeasure, { code: m.materialCode, id: m.rawMaterialId, name: m.rawMaterialName });
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -1860,15 +1864,15 @@ export default function ManagerProductionPlanning() {
                               {mat.productionCenterName || "N/A"}
                             </td>
                             <td className="py-3 px-4 text-right text-[14px] font-[600] text-fg">
-                              {mat.requiredQuantity} <span className="text-[12px] font-[400] text-fg-secondary">{mat.unitOfMeasure}</span>
+                              {mat.requiredQuantity} <span className="text-[12px] font-[400] text-fg-secondary">{mat.unitOfMeasure}{packOf(mat.requiredQuantity, mat)}</span>
                             </td>
                             <td className={`py-3 px-4 text-right text-[14px] font-[600] ${isShortage ? "text-error" : "text-success"}`}>
-                              {mat.availableStock} <span className="text-[12px] font-[400] text-fg-secondary">{mat.unitOfMeasure}</span>
+                              {mat.availableStock} <span className="text-[12px] font-[400] text-fg-secondary">{mat.unitOfMeasure}{packOf(mat.availableStock, mat)}</span>
                             </td>
                             <td className="py-3 px-4 text-center">
                               {isShortage ? (
                                 <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-error/10 text-error">
-                                  Shortage: {mat.stockDeficit} {mat.unitOfMeasure}
+                                  Shortage: {mat.stockDeficit} {mat.unitOfMeasure}{packOf(mat.stockDeficit, mat)}
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-success/10 text-success">
@@ -2014,21 +2018,21 @@ export default function ManagerProductionPlanning() {
 
                         {/* Needed Qty */}
                         <td className="py-4 px-6 text-center text-[14px] font-[600] text-fg">
-                          {mat.requiredQuantity} <span className="text-[12px] font-[400] text-fg-secondary">{mat.unitOfMeasure}</span>
+                          {mat.requiredQuantity} <span className="text-[12px] font-[400] text-fg-secondary">{mat.unitOfMeasure}{packOf(mat.requiredQuantity, mat)}</span>
                         </td>
 
                         {/* Available Qty */}
                         <td className={`py-4 px-6 text-center text-[14px] font-[600] ${
                           isInsufficient ? "text-error font-[700]" : "text-success"
                         }`}>
-                          {mat.availableStock} <span className="text-[12px] font-[400] text-fg-secondary">{mat.unitOfMeasure}</span>
+                          {mat.availableStock} <span className="text-[12px] font-[400] text-fg-secondary">{mat.unitOfMeasure}{packOf(mat.availableStock, mat)}</span>
                         </td>
 
                         {/* Deficit / Status */}
                         <td className="py-4 px-6 text-center">
                           {isInsufficient ? (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-error/10 text-error animate-pulse">
-                              Shortage: {mat.stockDeficit} {mat.unitOfMeasure}
+                              Shortage: {mat.stockDeficit} {mat.unitOfMeasure}{packOf(mat.stockDeficit, mat)}
                             </span>
                           ) : (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-success/10 text-success">

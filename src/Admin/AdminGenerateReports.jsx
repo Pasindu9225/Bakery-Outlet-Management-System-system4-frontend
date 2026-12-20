@@ -5,6 +5,7 @@ import jsPDF from 'jspdf';
 import { logExport } from "../services/auditLog";
 import { exportReportToExcel } from "../utils/exportToExcel";
 import { companyInfo } from "../utils/companyInfo";
+import { usePackSizes, packContents } from "../utils/packSize";
 import autoTable from 'jspdf-autotable';
 
 import AdminNavBar from "../component/AdminNavBar.jsx";
@@ -27,6 +28,10 @@ export default function AdminGenerateReports() {
     
     // Filter states
     const [reportType, setReportType] = useState('Sales');
+    const packIndex = usePackSizes();
+    // Stock Report: a pack item also says what it holds, e.g. "pack (425 g)" - on screen and in every export.
+    const cellText = (item, h) => h === "unit" && item.code
+        ? `${item[h]}${packContents(packIndex, item.quantity, item[h], { code: item.code, name: item.material })}` : item[h];
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
     const [outlet, setOutlet] = useState('All Outlets');
@@ -203,7 +208,7 @@ export default function AdminGenerateReports() {
         // Add data rows
         data.forEach((item) => {
             const row = headers.map(header => {
-                const value = item[header];
+                const value = cellText(item, header);
                 return typeof value === 'string' && value.includes(',') ? `"${value}"` : value;
             });
             csvContent += row.join(',') + '\n';
@@ -229,7 +234,7 @@ export default function AdminGenerateReports() {
             title: `${reportType} Report`,
             notes: [`Generated: ${new Date().toLocaleString()}`, dateFrom && dateTo ? `Period: ${dateFrom} to ${dateTo}` : ""],
             headers: headers.map(columnLabel),
-            rows: data.map((item) => headers.map((h) => item[h])),
+            rows: data.map((item) => headers.map((h) => cellText(item, h))),
             filename: `${reportType}_Report_${new Date().toLocaleDateString("en-CA")}`,
             sheetName: `${reportType} Report`,
         });
@@ -305,7 +310,7 @@ export default function AdminGenerateReports() {
 
         // === TABLE SECTION ===
         const headers = Object.keys(data[0]);
-        const tableRows = data.map(item => headers.map(h => String(item[h])));
+        const tableRows = data.map(item => headers.map(h => String(cellText(item, h))));
 
         autoTable(doc, {
             startY: y,
@@ -406,7 +411,7 @@ export default function AdminGenerateReports() {
                                         ) : typeof value === 'number' && (key.includes('total') || key.includes('price') || key.includes('cost') || key.includes('Value')) ? (
                                             `Rs. ${value.toLocaleString()}`
                                         ) : (
-                                            value
+                                            cellText(row, key)
                                         )}
                                     </td>
                                 ))}

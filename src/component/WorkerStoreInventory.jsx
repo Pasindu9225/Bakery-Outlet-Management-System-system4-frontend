@@ -17,6 +17,7 @@ import {
 import Loader from "../component/Loader.jsx";
 import ExpiryTag, { isExpired as isPastExpiry } from "./ExpiryTag.jsx";
 import ReportWastageModal from "./ReportWastageModal.jsx";
+import { usePackSizes, packContents } from "../utils/packSize";
 
 export default function WorkerStoreInventory({
   moduleTitle = "Production Center Store",
@@ -26,6 +27,10 @@ export default function WorkerStoreInventory({
   locationType = "MINI_STORE",
   locationId = null,
 }) {
+  const packIndex = usePackSizes();
+  const packOf = (qty, item) => item.rawMaterialId
+    ? packContents(packIndex, qty, item.unitOfMeasure || item.unit, { id: item.rawMaterialId, code: item.materialCode, name: item.name })
+    : "";
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -320,11 +325,11 @@ export default function WorkerStoreInventory({
                       </td>
 
                       <td className="py-3.5 px-4 text-center font-[500] text-fg-secondary">
-                        {item.systemQty != null ? item.systemQty : "0"} {item.unitOfMeasure || item.unit || ""}
+                        {item.systemQty != null ? item.systemQty : "0"} {item.unitOfMeasure || item.unit || ""}{packOf(item.systemQty, item)}
                       </td>
 
                       <td className={`py-3.5 px-4 text-center font-[700] ${isExpired ? "text-fg-muted line-through" : "text-success"}`}>
-                        {item.physicalQty != null ? item.physicalQty : "0"} {item.unitOfMeasure || item.unit || ""}
+                        {item.physicalQty != null ? item.physicalQty : "0"} {item.unitOfMeasure || item.unit || ""}{packOf(item.physicalQty, item)}
                       </td>
 
                       <td className="py-3.5 px-4 text-fg-secondary">

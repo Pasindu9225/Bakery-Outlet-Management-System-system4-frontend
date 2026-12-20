@@ -29,10 +29,12 @@ import StorekeeperSidebar from "../component/StorekeeperSidebar.jsx";
 import WorkerStoreInventory from "../component/WorkerStoreInventory.jsx";
 import MpcDishesPanel from "../component/MpcDishesPanel.jsx";
 import { formatQuantity } from "../utils/quantityFormatter";
+import { usePackSizes, packContents } from "../utils/packSize";
 import ExpiryTag, { daysUntil } from "../component/ExpiryTag.jsx";
 import ReportWastageModal from "../component/ReportWastageModal.jsx";
 
 export default function StorekeeperViewStore() {
+  const packIndex = usePackSizes();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("View Store");
   const [searchTerm, setSearchTerm] = useState("");
@@ -633,7 +635,7 @@ export default function StorekeeperViewStore() {
                            <td className="py-4">
                              <div>
                                <p className={`text-[14px] font-[700] ${group.isBelowMin ? "text-error" : "text-fg"}`}>
-                                 {group.totalQuantity} {group.unit}
+                                 {group.totalQuantity} {group.unit}{packContents(packIndex, group.totalQuantity, group.unit, { code: group.items[0]?.code, name: group.name })}
                                </p>
                                {group.isBelowMin && (
                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-[600] bg-hover text-error mt-1">
@@ -701,7 +703,7 @@ export default function StorekeeperViewStore() {
                               <td className="py-4">
                                 <div>
                                   <p className={`text-[13px] font-[600] ${item.isBelowMin ? "text-error" : "text-fg"}`}>
-                                    {formatQuantity(item.totalQuantity)}
+                                    {formatQuantity(item.totalQuantity)}{packContents(packIndex, item.totalQuantity, item.unit, { code: item.code, id: item.id, name: item.name })}
                                   </p>
                                  <p className="text-[12px] text-fg-secondary">
                                    Min: {item.minQty}

@@ -26,6 +26,7 @@ import { companyInfo } from "../utils/companyInfo";
 import StorekeeperNavBar from "../component/StorekeeperNavBar.jsx";
 import StorekeeperSidebar from "../component/StorekeeperSidebar.jsx";
 import Loader from "../component/Loader";
+import { usePackSizes, packContents } from "../utils/packSize";
 
 // A plan can hold the same product more than once (made on its own and also used inside other products, often
 // covered from stock): show it once with the quantities added up, instead of letting the last row win.
@@ -45,6 +46,8 @@ const mergeSameProduct = (list) => {
 };
 
 export default function StorekeeperManagerRequests() {
+  const packIndex = usePackSizes();
+  const packOf = (qty, m) => packContents(packIndex, qty, m.unit, { id: m.childItemId ?? m.rawMaterialId, name: m.childName ?? m.materialName ?? m.name });
   const [activeTab, setActiveTab] = useState("");
   const [productionCenters, setProductionCenters] = useState([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -1309,7 +1312,7 @@ export default function StorekeeperManagerRequests() {
                         {material.childName}
                       </td>
                       <td className={`py-3 px-4 text-[14px] font-[600] ${shortBy > 0.0001 ? "text-error" : "text-fg"}`}>
-                        {available.toFixed(2)} {material.unit}
+                        {available.toFixed(2)} {material.unit}{packOf(available, material)}
                         {shortBy > 0.0001 && (
                           <span className="block text-[12px] font-[500]">
                             Short {Number(shortBy.toFixed(3))} {material.unit}
@@ -1317,7 +1320,7 @@ export default function StorekeeperManagerRequests() {
                         )}
                       </td>
                       <td className="py-3 px-4 text-[14px] text-fg font-[600]">
-                        {material.quantity} {material.unit}
+                        {material.quantity} {material.unit}{packOf(material.quantity, material)}
                       </td>
                       <td className="py-3 px-4 text-[14px] text-fg font-[600]">
                         {(() => {
@@ -1325,7 +1328,7 @@ export default function StorekeeperManagerRequests() {
                           if (!stock) return `${getMiniStoreQuantityForCenter(material, centerName)} ${material.unit}`;
                           return (
                             <>
-                              {Number(Number(stock.inStore).toFixed(3))} {material.unit}
+                              {Number(Number(stock.inStore).toFixed(3))} {material.unit}{packOf(stock.inStore, material)}
                               {stock.held > 0.0001 && (
                                 <span className="block text-[12px] font-[500] text-warning">
                                   {Number(Number(stock.held).toFixed(3))} held for other plans
@@ -1576,7 +1579,7 @@ export default function StorekeeperManagerRequests() {
           </div>
           <div className="flex items-center gap-4 text-[13px]">
             <span className="font-[600] text-fg">
-              {material.quantity} {material.unit}
+              {material.quantity} {material.unit}{packOf(material.quantity, material)}
             </span>
             {material.totalCost > 0 && (
               <span className="font-[600] text-success">
