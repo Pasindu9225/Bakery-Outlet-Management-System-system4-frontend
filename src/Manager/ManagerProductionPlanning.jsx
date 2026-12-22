@@ -1589,6 +1589,28 @@ export default function ManagerProductionPlanning() {
     }
   };
 
+  // owner 23 Dec 2026: cancel a plan whose materials were not issued yet - it stops holding stock
+  const cancelPlan = async (plan) => {
+    if (!await confirmDialog(
+      `Cancel the plan "${plan.planName}"? It stops holding stock and its material requests are withdrawn. This cannot be undone.`,
+      { confirmText: "Cancel plan", danger: true }
+    )) return;
+    try {
+      const res = await fetch(
+        `${process.env.REACT_APP_BASE_URL}/api/manager/production-plan/${plan.id}/status?status=CANCELLED`,
+        { method: "PUT", headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` } }
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message || `Server error: ${res.status}`);
+      }
+      setProductionPlans((prev) => prev.filter((p) => p.id !== plan.id));
+      showNotification("Plan cancelled. The stock it held is free again.", "success");
+    } catch (err) {
+      showNotification(err.message || "Could not cancel the plan.", "error");
+    }
+  };
+
   // Delete production plan
   const deletePlan = async (planId) => {
     try {
@@ -2770,6 +2792,14 @@ export default function ManagerProductionPlanning() {
                              title="View Details"
                             >
                              <Search size={18} />
+                            </button>
+                           <button
+                             onClick={() => cancelPlan(plan)}
+                             className="p-2 border border-line rounded-lg text-error hover:bg-error/10 transition-colors"
+                             title="Cancel plan (only before its materials are issued)"
+                             aria-label="Cancel plan"
+                            >
+                             <X size={18} />
                             </button>
                         </div>
                       </div>
