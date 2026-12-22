@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 // What one pack/can/box holds, so "0.9 pack" also reads "450 g" (client 18 Dec 2026).
 // Stock and recipes stay counted in packs; this only adds the contents next to them.
 
-const PACK_UNITS = /^(packs?|pkts?|packets?|cans?|box(es)?|bottles?|tins?|jars?|bags?|sachets?)$/i;
+// the same container units as the server (util/PackUnits), singular or plural
+const PACK_UNITS = /^(packs?|packets?|cans?|box(es)?|bottles?|sacks?)$/i;
 
 let cache = null;
 let loading = null;

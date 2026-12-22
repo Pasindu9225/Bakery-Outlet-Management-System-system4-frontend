@@ -59,6 +59,12 @@ export default function StorekeeperManagerRequests() {
   const [expandedProducts, setExpandedProducts] = useState({});
   const [showWorkflowTree, setShowWorkflowTree] = useState(true);
   const [issuedQtyByMaterial, setIssuedQtyByMaterial] = useState({});
+  // owner 23 Dec 2026: the storekeeper may send more or less than the pre-filled quantity, with a reason
+  const [expectedQtyByMaterial, setExpectedQtyByMaterial] = useState({});
+  const [issueReason, setIssueReason] = useState("");
+  const issueChanged = Object.keys(expectedQtyByMaterial).some(
+    (k) => Math.abs(Number(issuedQtyByMaterial[k] || 0) - Number(expectedQtyByMaterial[k] || 0)) > 0.0005
+  );
   // Each centre store's materials: in store, held for other plans in progress there, free to use for this plan
   const [centreStoreStock, setCentreStoreStock] = useState([]);
   // Per-centre cost worked out like the Manager's Material Requirement Bill (FIFO), so both screens agree
@@ -230,6 +236,8 @@ export default function StorekeeperManagerRequests() {
     });
 
     setIssuedQtyByMaterial(initialIssuedQtys);
+    setExpectedQtyByMaterial(initialIssuedQtys);
+    setIssueReason("");
     setSelectedRequest(request);
     setShowDetailsModal(true);
   };
@@ -342,6 +350,11 @@ export default function StorekeeperManagerRequests() {
         return;
       }
 
+      if (issueChanged && !issueReason.trim()) {
+        toast.error("You changed a quantity: write the reason before issuing.");
+        return;
+      }
+
       // Group by miniStoreId only for items that have issuedQty > 0
       const grouped = new Map();
       for (const material of itemsToIssue) {
@@ -366,7 +379,7 @@ export default function StorekeeperManagerRequests() {
         return;
       }
 
-      const requestPayload = { productionPlanId, miniStoreMaterials };
+      const requestPayload = { productionPlanId, miniStoreMaterials, reason: issueReason.trim() || null };
 
       console.log("Sending POST request to backend:", requestPayload);
 
@@ -1363,8 +1376,7 @@ export default function StorekeeperManagerRequests() {
                           type="number"
                           min="0"
                           max={material.currentStock ?? 0}
-                          readOnly   // exactly what was requested (less what the centre store holds free): the owner's rule
-                          title="Issued exactly as requested"
+                          title="Change it to send more or less - you will be asked why"
                           value={issuedQtyByMaterial[material.childItemId] ?? ""}
                           onChange={(e) =>
                             setIssuedQtyByMaterial((prev) => ({
@@ -2165,6 +2177,22 @@ export default function StorekeeperManagerRequests() {
                 </div>
               </div>
             </div>
+
+            {issueChanged && (
+              <div className="px-6 pb-4">
+                <label className="block text-[13px] font-[600] text-fg mb-1">
+                  Reason for the changed quantity <span className="text-error">*</span>
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={issueReason}
+                  onChange={(e) => setIssueReason(e.target.value)}
+                  placeholder="e.g. only 4 kg in stock / extra sent for wastage"
+                  className="w-full p-2 border border-line rounded-md text-[14px] bg-surface text-fg focus:outline-none focus:ring-2 focus:ring-brand-fg"
+                />
+              </div>
+            )}
 
             {/* Modal Footer */}
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 p-6 border-t border-line">

@@ -57,6 +57,7 @@ const getStatusMeta = (status) =>
 
 function IssueIngredientsModal({ request, onClose, onIssue, loading }) {
   const [issuedQtys, setIssuedQtys] = useState({});
+  const [reason, setReason] = useState(""); // required when a quantity differs from the request (owner 23 Dec 2026)
 
   useEffect(() => {
     if (request?.items) {
@@ -65,6 +66,7 @@ function IssueIngredientsModal({ request, onClose, onIssue, loading }) {
         initial[it.id] = it.requestedQty;
       });
       setIssuedQtys(initial);
+      setReason("");
     }
   }, [request]);
 
@@ -77,10 +79,13 @@ function IssueIngredientsModal({ request, onClose, onIssue, loading }) {
       itemId: Number(id),
       issuedQty: Number(qty),
     }));
-    onIssue(request.id, { items });
+    onIssue(request.id, { items, reason: reason.trim() || null });
   };
 
   const isInvalid = request.items.some(it => issuedQtys[it.id] > it.availableQty);
+  const changed = (request?.items || []).some(
+    (it) => Math.abs(Number(issuedQtys[it.id] || 0) - Number(it.requestedQty || 0)) > 0.0005
+  );
 
   if (!request) return null;
 
@@ -150,8 +155,8 @@ function IssueIngredientsModal({ request, onClose, onIssue, loading }) {
                         <div className="flex flex-col items-center justify-center gap-1">
                            <input
                             type="number"
-                            readOnly   // exactly what was requested: the owner's rule
-                            title="Issued exactly as requested"
+                            min="0"
+                            title="Change it to send more or less - you will be asked why"
                             max={item.availableQty}
                             className={`w-24 px-2 py-1 border rounded text-center text-[13px] ${
                               (issuedQtys[item.id] > item.availableQty) ? 'border-error bg-error/10' : 'border-line'
@@ -171,6 +176,22 @@ function IssueIngredientsModal({ request, onClose, onIssue, loading }) {
             </div>
           </div>
 
+          {changed && (
+            <div>
+              <label className="block text-[13px] font-[600] text-fg mb-1">
+                Reason for the changed quantity <span className="text-error">*</span>
+              </label>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. only 4 kg in stock / extra sent for wastage"
+                className="w-full p-2 border border-line rounded-md text-[13px] bg-surface text-fg focus:outline-none focus:ring-2 focus:ring-brand-fg"
+              />
+            </div>
+          )}
+
           <div className="flex justify-end gap-3 pt-2">
             <button
               onClick={onClose}
@@ -180,7 +201,7 @@ function IssueIngredientsModal({ request, onClose, onIssue, loading }) {
             </button>
             <button
               onClick={handleIssue}
-              disabled={loading || isInvalid}
+              disabled={loading || isInvalid || (changed && !reason.trim())}
               className="flex items-center gap-2 px-5 py-2.5 bg-success-solid text-on-brand text-[13px] font-[500] rounded-lg hover:bg-success-solid transition-colors disabled:opacity-50"
             >
               {loading ? <RefreshCw size={16} className="animate-spin" /> : <Send size={16} />}

@@ -18,6 +18,11 @@ test("nothing for non-pack units or unknown materials", () => {
   expect(packContents(null, 0.9, "pack", { code: "RM0066" })).toBe("");
 });
 
+test("same container units as the server", () => {
+  expect(packContents(ix, 2, "sack", { code: "RM0100" })).toBe(" (37 kg)");
+  expect(packContents(ix, 2, "tin", { code: "RM0100" })).toBe("");
+});
+
 test("nothing for zero stock", () => {
   expect(packContents(ix, 0, "pack", { code: "RM0066" })).toBe("");
 });

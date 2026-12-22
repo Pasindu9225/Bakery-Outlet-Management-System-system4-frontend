@@ -444,6 +444,7 @@ export default function BakeryGetIngredients() {
                                 ? new Date(request.createdAt).toLocaleString()
                                 : "—"}
                               {request.notes && ` · ${request.notes}`}
+                              {request.issueReason && ` · Storekeeper: ${request.issueReason}`}
                             </p>
                           </div>
                         </div>
