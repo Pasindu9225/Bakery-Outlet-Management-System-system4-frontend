@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import {
   Search,
@@ -258,7 +258,22 @@ export default function StorekeeperManagerRequests() {
     }));
   };
 
+  // one issue at a time: a second click while saving would send the plan again
+  const issuingRef = useRef(false);
+  const [issuing, setIssuing] = useState(false);
   const handleIssueMaterials = async () => {
+    if (issuingRef.current) return;
+    issuingRef.current = true;
+    setIssuing(true);
+    try {
+      await issueMaterialsOnce();
+    } finally {
+      issuingRef.current = false;
+      setIssuing(false);
+    }
+  };
+
+  const issueMaterialsOnce = async () => {
     try {
       // Extract production plan ID
       const productionPlanId = selectedRequest.planId;
@@ -273,13 +288,7 @@ export default function StorekeeperManagerRequests() {
         if (id !== null && id !== undefined) {
           return Number(id);
         }
-        const fallbackCenter = productionCenters.find(
-          (c) => (c.mini_store_id ?? c.miniStoreId) != null
-        );
-        const fallbackId = fallbackCenter
-          ? (fallbackCenter.mini_store_id ?? fallbackCenter.miniStoreId)
-          : 26;
-        return Number(fallbackId || 26);
+        return null; // no store linked: never send to another centre's store
       };
 
       // Collect raw materials by centers dynamically from fetched data
@@ -324,6 +333,12 @@ export default function StorekeeperManagerRequests() {
 
       if (itemsToIssue.length === 0) {
         toast.error("Please specify an issued quantity greater than 0 for at least one raw material.");
+        return;
+      }
+
+      const noStore = [...new Set(itemsToIssue.filter((m) => getMiniStoreIdForCenter(m.center) == null).map((m) => m.center))];
+      if (noStore.length > 0) {
+        toast.error(`${noStore.join(", ")} has no store linked. Link a store to the centre, then issue again.`);
         return;
       }
 
@@ -2172,7 +2187,7 @@ export default function StorekeeperManagerRequests() {
                 </button>
                 <button
                   onClick={handleIssueMaterials}
-                  disabled={selectedRequest?.status === "Issued" || selectedRequest?.rawStatus === "IN_PROGRESS"}
+                  disabled={issuing || selectedRequest?.status === "Issued" || selectedRequest?.rawStatus === "IN_PROGRESS"}
                   className={`flex items-center justify-center gap-2 px-4 py-2 text-[14px] font-[500] text-on-brand rounded-md transition-colors ${
                     selectedRequest?.status === "Issued" || selectedRequest?.rawStatus === "IN_PROGRESS"
                       ? "bg-neutral-solid cursor-not-allowed"
@@ -2182,7 +2197,7 @@ export default function StorekeeperManagerRequests() {
                   <Save size={16} />
                   {selectedRequest?.status === "Issued" || selectedRequest?.rawStatus === "IN_PROGRESS"
                     ? "Materials Already Issued"
-                    : "Issue Materials"}
+                    : issuing ? "Issuing..." : "Issue Materials"}
                 </button>
               </div>
             </div>
