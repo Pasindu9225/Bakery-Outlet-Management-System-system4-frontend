@@ -74,6 +74,12 @@ export default function AdminSidebar({ sidebarOpen }) {
       color: "text-error",
     },
     {
+      name: "Wastage History",
+      icon: Trash2,
+      path: "/adminWastageHistory",
+      color: "text-fg-secondary",
+    },
+    {
       name: "Audit Log",
       icon: ScrollText,
       path: "/adminAuditLog",

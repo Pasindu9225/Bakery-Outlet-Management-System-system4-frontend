@@ -81,10 +81,10 @@ function ExpiryNote({ entry }) {
   );
 }
 
-export default function AdminWastage() {
+export default function AdminWastage({ historyOnly = false }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [activeSection] = useState("Wastage");
-  const [tab, setTab] = useState("overview");
+  const [activeSection] = useState(historyOnly ? "Wastage History" : "Wastage");
+  const [tab, setTab] = useState(historyOnly ? "history" : "overview");
 
   const [summary, setSummary] = useState(null);
   const [pending, setPending] = useState([]);
@@ -197,7 +197,7 @@ export default function AdminWastage() {
   );
 
   const pendingRows = useMemo(() => pending.filter(matches), [pending, matches]);
-  const watchVisible = useMemo(() => watchRows.filter(matches), [watchRows, matches]);
+  const watchVisible = useMemo(() => watchRows.filter((r) => r.wastageStatus !== "CONFIRMED" && matches(r)), [watchRows, matches]);
   const expiredCount = useMemo(() => watchRows.filter((r) => r.status === "EXPIRED").length, [watchRows]);
   const historyRows = useMemo(() => history.filter(matches), [history, matches]);
   const historyTotal = useMemo(
@@ -230,7 +230,7 @@ export default function AdminWastage() {
     { id: "expiry", label: "Expiry Watch", icon: CalendarClock },
     { id: "pending", label: "Pending Review", icon: ClipboardList, count: summary?.pendingCount },
     { id: "history", label: "History", icon: History },
-  ];
+  ].filter((t) => (t.id === "history") === historyOnly);   // confirmed/dismissed entries live on Wastage History (29 Dec)
 
   return (
     <div className="flex bg-app h-screen overflow-hidden relative font-sans">
@@ -242,9 +242,9 @@ export default function AdminWastage() {
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
-              <h1 className="text-[22px] font-[700] text-fg-strong mb-1">Wastage Management</h1>
+              <h1 className="text-[22px] font-[700] text-fg-strong mb-1">{historyOnly ? "Wastage History" : "Wastage Management"}</h1>
               <p className="text-[14px] text-fg-secondary">
-                Review wastage from every module. Confirmed entries remove the stock and go to reports.
+                {historyOnly ? "Wastage that was confirmed or dismissed." : "Review wastage from every module. Confirmed entries remove the stock and go to reports."}
               </p>
             </div>
             <button

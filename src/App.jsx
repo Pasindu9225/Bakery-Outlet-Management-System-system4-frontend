@@ -708,6 +708,14 @@ function App() {
           }
         />
         <Route
+          path="/adminWastageHistory"
+          element={
+            <ProtectedRoute allowedRoles={["1"]}>
+              <AdminWastage historyOnly />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/adminAuditLog"
           element={
             <ProtectedRoute allowedRoles={["1"]}>
