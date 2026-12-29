@@ -225,10 +225,14 @@ export default function StorekeeperViewStore() {
     return totalQty < minQty;
   };
 
+  // A batch used up or written off (0 left) says nothing about the stock's expiry: S2 29 Dec showed fresh
+  // chicken as "EXPIRED 23/12" because an emptied old batch was still in the list.
+  const inStock = (b) => Number(b.balance ?? b.quantity ?? 0) > 0;
+
   // Filter inventory based on active filter (one row per material)
   const getFilteredInventory = () => {
     let filtered = inventory.map((item) => {
-      const batches = item.batches || [];
+      const batches = (item.batches || []).filter(inStock);
       const nearestExpiry = batches.length
         ? batches
             .map((b) => b.expiryDate)
@@ -241,7 +245,7 @@ export default function StorekeeperViewStore() {
       );
       return {
         ...item,
-        batchCount: batches.length,
+        batchCount: (item.batches || []).length,
         nearestExpiry: nearestExpiry,
         isExpired: hasExpired,
         isNearExpiry: hasNearExpiry,
@@ -335,14 +339,14 @@ export default function StorekeeperViewStore() {
   // Count alerts
   const expiredCount = inventory.reduce((count, item) => {
     return (
-      count + item.batches.filter((batch) => isExpired(batch.expiryDate)).length
+      count + item.batches.filter((batch) => inStock(batch) && isExpired(batch.expiryDate)).length
     );
   }, 0);
 
   const nearExpiryCount = inventory.reduce((count, item) => {
     return (
       count +
-      item.batches.filter((batch) => isNearExpiry(batch.expiryDate, expiryDays))
+      item.batches.filter((batch) => inStock(batch) && isNearExpiry(batch.expiryDate, expiryDays))
         .length
     );
   }, 0);
@@ -968,7 +972,7 @@ export default function StorekeeperViewStore() {
                           <td className="py-3 px-4 text-[14px] text-fg">
                             <div className="flex flex-col items-start gap-1">
                               <span>{b.expiryDate ? new Date(b.expiryDate).toLocaleDateString() : "-"}</span>
-                              <ExpiryTag expiryDate={b.expiryDate} warnDays={expiryDays} />
+                              {inStock(b) && <ExpiryTag expiryDate={b.expiryDate} warnDays={expiryDays} />}
                             </div>
                           </td>
                           <td className="py-3 px-4 text-[14px] text-fg">
