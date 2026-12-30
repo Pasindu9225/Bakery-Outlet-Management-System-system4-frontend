@@ -33,13 +33,13 @@ const PO_DRAFT_KEY = "storekeeper.createPO.items";
 
 const WHOLE_UNITS = ["pack", "packs", "piece", "pieces", "pcs", "box", "boxes", "can", "cans", "bottle", "bottles", "nos", "unit", "units"];
 
-/** Starting PO quantity: tops stock up to the minimum level (at least 1). Packs/pieces round up to whole
- *  items (6.6 packs -> 7); kg/L round to 2 decimals, so no 6.6034999. */
+/** Starting PO quantity: the minimum stock level (at least 1). Packs/pieces round up to whole
+ *  items (6.6 packs -> 7); kg/L round to 2 decimals, so no 6.6034999. Owner 30 Dec: default is the minimum, not the shortfall. */
 const suggestedOrderQty = (item) => {
-  const shortfall = Math.max((item.reorderLevel || 0) - (item.currentStock || 0), 1);
+  const level = Math.max(item.reorderLevel || 0, 1);
   return WHOLE_UNITS.includes(String(item.unit || "").trim().toLowerCase())
-    ? Math.ceil(shortfall - 1e-9)
-    : Math.round(shortfall * 100) / 100;
+    ? Math.ceil(level - 1e-9)
+    : Math.round(level * 100) / 100;
 };
 
 /** "B Onion - 1 kg": material type + item name (item names are often only a size), like RawMaterial.getDisplayName. */
