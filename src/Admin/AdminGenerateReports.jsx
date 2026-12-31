@@ -471,6 +471,7 @@ export default function AdminGenerateReports() {
                                         <option value="Store Wastage">Store &amp; MPC Wastage Report</option>
                                         {/* <option value="Purchases">Purchases Report</option> */}
                                         {/* <option value="Outlet Distribution">Outlet Distribution</option> */}
+                                        <option value="MPC Requests">MPC Material Requests</option>
                                     </select>
                                     <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-fg-secondary pointer-events-none" />
                                 </div>

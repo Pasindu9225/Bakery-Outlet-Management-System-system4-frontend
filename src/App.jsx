@@ -389,6 +389,14 @@ function App() {
           }
         />
         <Route
+          path="/managerMpcRequests"
+          element={
+            <ProtectedRoute allowedRoles={["10"]}>
+              <AdminMpcRequests manager />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/managerApprovals"
           element={
             <ProtectedRoute allowedRoles={["10"]}>

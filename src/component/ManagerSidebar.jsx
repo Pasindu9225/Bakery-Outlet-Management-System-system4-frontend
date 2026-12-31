@@ -39,6 +39,12 @@ export default function ManagerSidebar({ sidebarOpen }) {
       color: "text-fg-secondary",
     },
     {
+      name: "MPC Requests",
+      icon: ClipboardCheck,
+      path: "/managerMpcRequests",
+      color: "text-fg-secondary",
+    },
+    {
       name: "Credit Orders",
       icon: CreditCard,
       path: "/managerCreditOrders",

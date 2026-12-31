@@ -11,6 +11,8 @@ import toast from "react-hot-toast";
 import AdminNavBar from "../component/AdminNavBar";
 import AdminSidebar from "../component/AdminSidebar";
 import { getApiBaseUrl } from "../utils/config";
+import ManagerSidebar from "../component/ManagerSidebar";
+import ManagerNavBar from "../component/ManagerNavBar";
 
 const BASE_URL = getApiBaseUrl();
 
@@ -31,7 +33,11 @@ function statusBadge(status) {
   );
 }
 
-export default function AdminMpcRequests() {
+export default function AdminMpcRequests({ manager = false }) {
+  // Admin and Manager share this screen; both can approve, and the first approval counts.
+  const apiPath = manager ? "/api/manager/mpc-material-requests" : "/api/v1/admin/mpc-material-requests";
+  const SideBar = manager ? ManagerSidebar : AdminSidebar;
+  const NavBar = manager ? ManagerNavBar : AdminNavBar;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -41,7 +47,7 @@ export default function AdminMpcRequests() {
   const fetchRequests = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${BASE_URL}/api/v1/admin/mpc-material-requests`, {
+      const res = await fetch(`${BASE_URL}${apiPath}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       setRequests(res.ok ? await res.json() : []);
@@ -59,7 +65,7 @@ export default function AdminMpcRequests() {
   const act = async (id, action) => {
     setActingId(id);
     try {
-      const res = await fetch(`${BASE_URL}/api/v1/admin/mpc-material-requests/${id}/${action}`, {
+      const res = await fetch(`${BASE_URL}${apiPath}/${id}/${action}`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -82,10 +88,10 @@ export default function AdminMpcRequests() {
 
   return (
     <div className="flex bg-app h-screen overflow-hidden">
-      <AdminSidebar sidebarOpen={sidebarOpen} />
+      <SideBar sidebarOpen={sidebarOpen} />
 
       <div className="flex-1 flex flex-col h-screen overflow-hidden">
-        <AdminNavBar
+        <NavBar
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
           activeSection="MPC Material Requests"
@@ -212,6 +218,9 @@ export default function AdminMpcRequests() {
                       </span>
                     </div>
                     {statusBadge(req.status)}
+                    {req.approvedByName && (
+                      <span className="text-[12px] text-fg-secondary ml-3">by {req.approvedByName}</span>
+                    )}
                   </div>
                 ))}
               </div>
