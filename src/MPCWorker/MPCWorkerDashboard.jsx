@@ -60,6 +60,7 @@ export default function MPCWorkerDashboard() {
   const [submittingRequest, setSubmittingRequest] = useState(false);
   const [previewLines, setPreviewLines] = useState([]);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
 
   // Requests history state
   const [materialRequests, setMaterialRequests] = useState([]);
@@ -103,7 +104,8 @@ export default function MPCWorkerDashboard() {
           .then((r) => (r.ok ? r.json() : []))
           .then((mps) => setKotProducts([...dishes, ...(Array.isArray(mps) ? mps : [])
             .filter((m) => !dishes.some((d) => d.id === m.productId))
-            .map((m) => ({ id: m.productId, name: `${m.name} (mission plus)`, code: "MP" }))]))
+            .map((m) => ({ id: m.productId, name: `${m.name} (mission plus)`, code: "MP",
+              unitOfMeasure: m.unit, wholeNumbers: m.wholeNumbers }))]))
           .catch(() => {});
       })
       .catch(() => setKotProducts([]));
@@ -157,6 +159,7 @@ export default function MPCWorkerDashboard() {
     const products = selectedPlanItems.filter((i) => i.productId && Number(i.plates) > 0);
     if (products.length === 0 || !token) {
       setPreviewLines([]);
+      setPreviewError("");
       return;
     }
     const controller = new AbortController();
@@ -169,8 +172,11 @@ export default function MPCWorkerDashboard() {
         products: products.map((p) => ({ productId: Number(p.productId), plates: Number(p.plates) })),
       }),
     })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((lines) => setPreviewLines(Array.isArray(lines) ? lines : []))
+      .then(async (r) => {
+        const body = await r.json().catch(() => null);
+        setPreviewLines(r.ok && Array.isArray(body) ? body : []);
+        setPreviewError(r.ok ? "" : body?.message || "The materials could not be worked out.");
+      })
       .catch(() => {})
       .finally(() => setPreviewLoading(false));
     return () => controller.abort();
@@ -266,7 +272,12 @@ export default function MPCWorkerDashboard() {
                 </p>
 
                 <div className="space-y-3 mb-6">
-                  {selectedPlanItems.map((item, idx) => (
+                  {selectedPlanItems.map((item, idx) => {
+                    // kg / litres take decimals; pieces, packs and dishes are whole (the server checks the same rule)
+                    const chosen = [...kotProducts.map((p) => ({ ...p, productId: p.id })).filter((p) => p.wholeNumbers !== undefined), ...(store.dishes || [])]
+                      .find((p) => String(p.productId) === String(item.productId));
+                    const decimals = chosen?.wholeNumbers === false;
+                    return (
                     <div key={idx} className="flex flex-wrap items-center gap-3 p-3 bg-subtle border border-line rounded-lg">
                       <div className="flex-1 min-w-[200px]">
                         <label className="block text-[12px] font-[500] text-fg mb-1">KOT Product</label>
@@ -284,10 +295,11 @@ export default function MPCWorkerDashboard() {
                         </select>
                       </div>
                       <div className="w-32">
-                        <label className="block text-[12px] font-[500] text-fg mb-1">Plates</label>
+                        <label className="block text-[12px] font-[500] text-fg mb-1">Quantity{chosen?.unitOfMeasure ? ` (${chosen.unitOfMeasure})` : ""}</label>
                         <input
                           type="number"
-                          min="1"
+                          min={decimals ? "0" : "1"}
+                          step={decimals ? "0.001" : "1"}
                           value={item.plates}
                           onChange={(e) => updatePlanItem(idx, "plates", e.target.value)}
                           className="w-full px-3 py-2 border border-line rounded-md text-[13px] bg-surface focus:ring-2 focus:ring-brand-fg"
@@ -303,7 +315,8 @@ export default function MPCWorkerDashboard() {
                         </button>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
 
                   <button
                     type="button"
@@ -320,7 +333,9 @@ export default function MPCWorkerDashboard() {
                     Raw Materials This Will Request
                     {previewLoading && <RefreshCw size={14} className="animate-spin text-brand-fg" />}
                   </h4>
-                  {previewLines.length === 0 ? (
+                  {previewError ? (
+                    <p className="text-[13px] text-error">{previewError}</p>
+                  ) : previewLines.length === 0 ? (
                     <p className="text-[13px] text-fg-secondary">
                       Choose a product on this MPC's menu to see the materials it needs.
                     </p>
